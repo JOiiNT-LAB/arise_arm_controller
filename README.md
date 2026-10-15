@@ -18,9 +18,9 @@ string message
 ### `srv/SavePose.srv`
 
 ```
-int8 save_mode         # 0 = absolute, 1 = camera-relative, 2 = ArUco marker-relative
+int8 save_mode          # 0 = relative to the robot base, 1 = relative to the ArUco marker
 string task_name
-string reference_frame # marker frame id, only used with save_mode 2
+string reference_frame  # marker frame for save_mode 1 (empty = "aruco_marker"); ignored for 0
 ---
 bool success
 string message
@@ -28,7 +28,7 @@ string message
 
 ## 🧩 Standalone use
 
-This package only depends on standard ROS 2 interface packages (`builtin_interfaces`, `std_msgs`) — no other in-workspace dependency. It can be cloned and built on its own; see [`generic_arm_controller`'s README](https://github.com/JOiiNT-LAB/generic_arm_controller#-standalone-build) for the `vcs import` step that pulls this repo in when building `generic_arm_controller` outside the main workspace.
+This package only depends on standard ROS 2 interface packages (`builtin_interfaces`, `std_msgs`) — no other in-workspace dependency. It can be cloned and built on its own; see [`generic_arm_controller`'s README](https://github.com/JOiiNT-LAB/generic_arm_controller#dependencies) for the `vcs import` step that pulls this repo in when building `generic_arm_controller` outside the main workspace.
 
 ## 🔗 Why this is a separate repo
 

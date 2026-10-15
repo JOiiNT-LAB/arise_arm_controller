@@ -1,6 +1,6 @@
-int8 save_mode
+int8 save_mode          # 0 = relative to the robot base, 1 = relative to the ArUco marker
 string task_name
-string reference_frame
+string reference_frame  # marker frame for save_mode 1 (empty = "aruco_marker"); ignored for 0
 ---
 bool success
 string message
