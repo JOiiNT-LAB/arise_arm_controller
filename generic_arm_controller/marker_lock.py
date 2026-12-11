@@ -164,9 +164,6 @@ class MarkerLocker:
     def is_locked(self, frame):
         return frame in self._locked
 
-    def get(self, frame):
-        return self._locked.get(frame)
-
     def info(self, frame):
         return self._locked_info.get(frame, "nessun aggancio")
 
