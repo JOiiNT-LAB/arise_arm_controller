@@ -8,7 +8,8 @@ from rclpy.executors import MultiThreadedExecutor
 from rclpy.action import ActionClient
 from action_msgs.msg import GoalStatus
 
-from std_msgs.msg import Float64MultiArray
+from std_msgs.msg import Bool, Float64MultiArray
+from rclpy.qos import DurabilityPolicy, QoSProfile
 from sensor_msgs.msg import JointState
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 from generic_arm_interfaces.srv import GripperCommand as GripperSrv
@@ -166,7 +167,20 @@ class GripperManager(Node):
         self.service = self.create_service(
             GripperSrv,
             '/gripper/command',
+            self.public_gripper_callback,
+            callback_group=self.cb_group,
+        )
+        # The executor's own gripper steps: the only caller allowed while a sequence runs.
+        self.sequence_service = self.create_service(
+            GripperSrv,
+            '/gripper/sequence_command',
             self.gripper_callback,
+            callback_group=self.cb_group,
+        )
+        self.sequence_running = False
+        self.create_subscription(
+            Bool, '/sequence_running', self._sequence_running_callback,
+            QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL),
             callback_group=self.cb_group,
         )
 
@@ -183,6 +197,18 @@ class GripperManager(Node):
     # =========================================================
     # MAIN CALLBACK
     # =========================================================
+
+    def _sequence_running_callback(self, msg):
+        self.sequence_running = msg.data
+
+    def public_gripper_callback(self, request, response):
+        # Chat, voice and gestures must not move the gripper under a running sequence.
+        if self.sequence_running:
+            response.success = False
+            response.message = 'A sequence is running: gripper command refused.'
+            self.get_logger().warn(response.message)
+            return response
+        return self.gripper_callback(request, response)
 
     def gripper_callback(self, request, response):
         cmd = request.command.strip().lower()

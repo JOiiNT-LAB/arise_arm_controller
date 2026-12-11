@@ -78,9 +78,9 @@ the robot model, as in the FR3 simulation).
 |---|---|---|---|
 | `ik_trajectory_node` | `/target_cartesian_pose` (PoseStamped), `/joint_states` | `/ik_action_result` (Bool), `/ik_action_result_reason` (String) | action client `FollowJointTrajectory` on `action_server_name` |
 | `fk_node` | `/joint_states` | `/fk_pose` (PoseStamped, end effector in `base_frame`) | — |
-| `gripper_node` | `/joint_states` (Robotiq feedback) | gripper-specific commands, see [Grippers](#grippers) | server `/gripper/command` (`GripperCommand`) |
+| `gripper_node` | `/joint_states` (Robotiq feedback), `/sequence_running` | gripper-specific commands, see [Grippers](#grippers) | servers `/gripper/command` (`GripperCommand`, refused while a sequence runs), `/gripper/sequence_command` (the executor's steps) |
 | `task_saving_node_complete` | TF | static TF `aruco_marker_locked_teach` | servers `/save_pose` (`SavePose`), `/save_gripper_action` (`GripperCommand`), `/clear_saved_poses`, `/relock_marker` (`Trigger`) |
-| `task_executor_node_complete` | `/ik_action_result`, `/ik_action_result_reason`, TF | `/target_cartesian_pose`, static TF `aruco_marker_locked_run`, `/teach_mode` (Bool, latched) | servers `/execute_saved_tasks` (`Trigger`), `/set_teach_mode` (`SetBool`); clients `/gripper/command`, `<controller_manager>/list_controllers`, `/switch_controller` |
+| `task_executor_node_complete` | `/ik_action_result`, `/ik_action_result_reason`, TF | `/target_cartesian_pose`, static TF `aruco_marker_locked_run`, `/teach_mode` (Bool, latched), `/sequence_running` (Bool, latched) | servers `/execute_saved_tasks` (`Trigger`), `/set_teach_mode` (`SetBool`); clients `/gripper/sequence_command`, `<controller_manager>/list_controllers`, `/switch_controller` |
 | `aruco_single` (`aruco_ros`) | `aruco_image_topic`, `aruco_camera_info_topic` | TF `camera_color_optical_frame` → `aruco_marker`, `/aruco_single/pose` | — |
 
 Topic names come from the profile (`pose_topic`, `fk_pose_topic`, ...); the values above are the

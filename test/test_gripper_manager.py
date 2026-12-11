@@ -26,7 +26,7 @@ def _fake_manager(status, reached_goal, stalled):
         get_result_async=lambda: _Done(SimpleNamespace(status=status, result=result)))
     client = SimpleNamespace(wait_for_server=lambda timeout_sec: True,
                              send_goal_async=lambda goal: _Done(goal_handle))
-    logger = SimpleNamespace(info=lambda m: None, error=lambda m: None)
+    logger = SimpleNamespace(info=lambda m: None, warn=lambda m: None, error=lambda m: None)
     return SimpleNamespace(franka_hand_native=False, franka_hand_client=client,
                            get_logger=lambda: logger)
 
@@ -41,3 +41,12 @@ def test_success_follows_status(status, reached, stalled, expected):
     manager = _fake_manager(status, reached, stalled)
     response = GripperManager._handle_franka_hand(manager, 0.0, GripperSrv.Response())
     assert response.success is expected
+
+
+def test_public_command_refused_while_a_sequence_runs():
+    manager = _fake_manager(GoalStatus.STATUS_SUCCEEDED, True, False)
+    manager.sequence_running = True
+    manager.gripper_callback = lambda req, res: pytest.fail('gripper moved')
+    response = GripperManager.public_gripper_callback(
+        manager, GripperSrv.Request(command='open'), GripperSrv.Response())
+    assert response.success is False and 'sequence is running' in response.message

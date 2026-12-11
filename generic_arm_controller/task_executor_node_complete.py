@@ -4,7 +4,7 @@ Replay the saved sequence on /execute_saved_tasks, and serve /set_teach_mode.
 The sequence is robot_poses_ws.json (pose_store.py). The replay rules (order, stop at the
 first failure, pauses, result messages) are in sequence.py; this node performs each step:
 a 'move' is published on /target_cartesian_pose and waits for ik_trajectory_node's
-/ik_action_result, a 'gripper' step calls /gripper/command. Marker-relative waypoints are
+/ik_action_result, a 'gripper' step calls /gripper/sequence_command. Marker-relative waypoints are
 resolved by marker_resolution.py, teach mode is teach_mode_service.py. See the README.
 """
 
@@ -88,8 +88,13 @@ class TaskExecutorNode(Node):
         self.ik_action_success = False
         self.ik_action_reason = ""
 
+        # /gripper/command is refused to other clients while /sequence_running is true.
         self.gripper_client = self.create_client(
-            GripperSrv, '/gripper/command', callback_group=cb_group)
+            GripperSrv, '/gripper/sequence_command', callback_group=cb_group)
+        self._running_pub = self.create_publisher(
+            Bool, '/sequence_running',
+            QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
+        self._running_pub.publish(Bool(data=False))
         self.create_service(Trigger, 'execute_saved_tasks', self.execute_saved_tasks_callback,
                             callback_group=cb_group)
         # Why the last step failed, for the sequence result message.
@@ -137,7 +142,11 @@ class TaskExecutorNode(Node):
                                     "before executing the sequence.")
                 self.get_logger().warn(response.message)
                 return response
-            return self._execute_saved_tasks(response)
+            self._running_pub.publish(Bool(data=True))
+            try:
+                return self._execute_saved_tasks(response)
+            finally:
+                self._running_pub.publish(Bool(data=False))
         finally:
             self._exec_lock.release()
 
