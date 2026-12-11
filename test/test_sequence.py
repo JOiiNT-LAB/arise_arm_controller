@@ -98,3 +98,20 @@ def test_pose_from_entry():
 def test_pose_from_entry_reports_what_is_missing(entry, reason):
     with pytest.raises(ValueError, match=reason):
         sequence.pose_from_entry(entry)
+
+
+@pytest.mark.parametrize('bad', [
+    'not an object',
+    dict(MOVE, sleep_time='2s'),
+    dict(MOVE, transform=None),
+    dict(MOVE, transform={'translation': {'x': 'abc', 'y': 0, 'z': 0},
+                          'rotation': MOVE['transform']['rotation']}),
+    dict(MOVE, source_frame=7),
+    dict(CLOSE, position='half'),
+    dict(CLOSE, command=['close']),
+])
+def test_malformed_entry_stops_the_sequence_before_any_step(bad):
+    # a hand-edit typo must not crash the executor halfway, with the arm already moving
+    (ok, msg), calls, _ = replay([MOVE, bad, CLOSE])
+    assert not ok and msg.startswith('Sequence not started: step 2')
+    assert calls == []

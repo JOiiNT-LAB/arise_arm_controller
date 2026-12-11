@@ -30,6 +30,11 @@ def run(entries, run_step, logger, sleep=time.sleep):
     steps were taught assuming it succeeded (e.g. closing the gripper after a move that
     never happened). logger needs info() and error() (a ROS logger does).
     """
+    problem = check(entries)
+    if problem:
+        logger.error(f"Sequence not started: {problem}")
+        return False, f"Sequence not started: {problem}. No step executed."
+
     total = len(entries)
     done = 0
     for i, entry in enumerate(entries):
@@ -60,6 +65,30 @@ def run(entries, run_step, logger, sleep=time.sleep):
     return True, f"Executed {total} tasks: {done} OK, 0 failed."
 
 
+def check(entries):
+    """
+    Return why the saved sequence cannot run, or None.
+
+    Checked before the first step: a hand-edited typo ("sleep_time": "2s", "x": "abc") used to
+    raise in the middle of the replay, with the arm already moving, and kill the executor node.
+    """
+    for i, entry in enumerate(entries):
+        if not isinstance(entry, dict):
+            return f'step {i + 1} is not a JSON object'
+        task_type = entry.get('task_type', 'move')
+        try:
+            float(entry.get('sleep_time', 0.0))
+            if task_type == 'move':
+                pose_from_entry(entry)
+            elif task_type == 'gripper':
+                float(entry.get('position', 0.0))
+                if not all(isinstance(entry.get(k, ''), str) for k in ('command', 'gripper_type')):
+                    raise ValueError('command and gripper_type must be text')
+        except (TypeError, ValueError) as e:
+            return f"step {i + 1} ('{step_label(i, entry)}'): {e}"
+    return None
+
+
 def pose_from_entry(entry):
     """
     Return (source_frame, (x, y, z), (qx, qy, qz, qw)) of a saved 'move' step.
@@ -68,10 +97,14 @@ def pose_from_entry(entry):
     """
     if 'source_frame' not in entry:
         raise ValueError('Missing source_frame')
+    if not isinstance(entry['source_frame'], str):
+        raise ValueError('source_frame must be text')
     try:
         t = entry['transform']['translation']
         r = entry['transform']['rotation']
-        return (entry['source_frame'], (t['x'], t['y'], t['z']),
-                (r['x'], r['y'], r['z'], r['w']))
+        return (entry['source_frame'], tuple(float(t[k]) for k in 'xyz'),
+                tuple(float(r[k]) for k in 'xyzw'))
     except KeyError as e:
         raise ValueError(f'Incomplete transform: missing {e}') from None
+    except (TypeError, ValueError) as e:  # "transform": null, "x": "abc", ...
+        raise ValueError(f'Invalid transform: {e}') from None
