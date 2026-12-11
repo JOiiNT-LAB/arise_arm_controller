@@ -33,6 +33,8 @@ from geometry_msgs.msg import PoseStamped
 from std_srvs.srv import Trigger
 from generic_arm_interfaces.srv import SavePose, GripperCommand
 
+from generic_arm_controller import pose_store
+
 ORIENTATION = (0.0, 1.0, 0.0, 0.0)  # gripper pointing down, same as the README examples
 REACH_TOLERANCE = 0.03   # m
 REACH_TIMEOUT = 8.0      # s - profile's trajectory_duration is 3s, leave margin
@@ -152,7 +154,18 @@ def main():
     result.record("all required services available", not missing,
                   f"missing: {missing}" if missing else "all present")
 
-    if not missing:
+    # The replay runs the whole saved sequence and the cleanup clears it: with the operator's
+    # own steps in the file, the arm would run them too and they would be gone afterwards.
+    try:
+        saved = len(pose_store.load(pose_store.DEFAULT_PATH))
+    except ValueError as e:
+        saved, detail = -1, str(e)
+    else:
+        detail = (f"{saved} entries in {pose_store.DEFAULT_PATH}: run /clear_saved_poses "
+                  "first (it keeps a backup)") if saved else "empty"
+    result.record("saved sequence is empty", saved == 0, detail)
+
+    if not missing and saved == 0:
         print("\n=== Step 1: move + confirm arrival ===")
         for label, (x, y, z) in (("pose1", pose1), ("pose2", pose2)):
             node.send_pose(x, y, z)
@@ -198,7 +211,8 @@ def main():
         result.record("/clear_saved_poses cleanup", bool(res and res.success),
                       res.message if res else "timeout")
     else:
-        print("Aborting: launch 'arm_gz_bringup bringup.launch.py' first.")
+        print("Aborting: launch 'arm_gz_bringup bringup.launch.py' first and start from an "
+              "empty saved sequence.")
 
     node.destroy_node()
     rclpy.shutdown()

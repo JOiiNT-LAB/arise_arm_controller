@@ -273,7 +273,8 @@ the `fr3_real` file: install for `fr3_real`).
 ## Other tools
 
 `validate_pipeline` runs move → confirm arrival on `/fk_pose` → save → replay → cleanup with
-the stack running, prints PASS/FAIL and exits 1 on failure:
+the stack running, prints PASS/FAIL and exits 1 on failure. It refuses to start if the saved
+sequence is not empty (run `/clear_saved_poses` first: it keeps a backup):
 
 ```bash
 ros2 run generic_arm_controller validate_pipeline                      # UR10e defaults (base_link)
