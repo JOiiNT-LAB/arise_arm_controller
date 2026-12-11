@@ -20,6 +20,10 @@
     # ----- Cinematica -----
     end_effector_frame: "tool0"
     base_frame: "base_link"
+
+    # Gazebo's clock (bridged on /clock by ur_simulation_gz): camera images and joint
+    # states carry sim time, and the TF age checks compare them with the node clock.
+    use_sim_time: true
     joint_names:
       - "shoulder_pan_joint"
       - "shoulder_lift_joint"

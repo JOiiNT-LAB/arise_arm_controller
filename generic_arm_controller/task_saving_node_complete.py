@@ -9,6 +9,7 @@ from tf2_ros.buffer import Buffer
 from tf2_ros.transform_listener import TransformListener
 from tf2_ros import StaticTransformBroadcaster
 from geometry_msgs.msg import TransformStamped
+from sensor_msgs.msg import JointState
 
 from generic_arm_interfaces.srv import SavePose
 from generic_arm_interfaces.srv import GripperCommand as GripperSrv
@@ -16,6 +17,9 @@ from std_srvs.srv import Trigger
 
 from generic_arm_controller.marker_lock import MarkerLocker
 from generic_arm_controller import pose_store
+
+
+ARM_TF_MAX_AGE_S = 0.5
 
 
 class PoseSaverNode(Node):
@@ -78,6 +82,14 @@ class PoseSaverNode(Node):
 
         # Carica le pose accumulate in precedenza se il file esiste già
         self._load_poses()
+
+        # Receive time on this node's clock, not the message stamp: on the real FR3 the
+        # joint states come from the real-time PC, whose clock may not match this one.
+        self._last_joint_state = None
+        self.declare_parameter('joint_states_topic', '/joint_states')
+        self.create_subscription(
+            JointState, self.get_parameter('joint_states_topic').value,
+            self._joint_state_callback, 10)
 
         self.save_pose_service = self.create_service(
             SavePose, 'save_pose', self.save_pose_callback
@@ -229,7 +241,28 @@ class PoseSaverNode(Node):
     # Callback: salva posa robot (Accumula nel file principale)
     # ------------------------------------------------------------------
 
+    def _joint_state_callback(self, msg):
+        self._last_joint_state = self.get_clock().now()
+
+    def _joint_states_age(self):
+        """Return seconds since the last joint state, None if none arrived yet."""
+        if self._last_joint_state is None:
+            return None
+        return (self.get_clock().now() - self._last_joint_state).nanoseconds / 1e9
+
     def save_pose_callback(self, request: SavePose.Request, response: SavePose.Response):
+        # Without fresh joint states the TF still holds the last pose the arm sent,
+        # which is not where it is now (e.g. the real-time link dropped).
+        age = self._joint_states_age()
+        if age is None or age > ARM_TF_MAX_AGE_S:
+            response.success = False
+            response.message = (
+                "Not saved: no joint states received" if age is None else
+                f"Not saved: last joint state is {age:.2f} s old (max {ARM_TF_MAX_AGE_S} s)")
+            response.message += ". Is the robot connected?"
+            self.get_logger().error(response.message)
+            return response
+
         target_frame = self.end_effector_frame
         source_frame = ""
         pose_type = ""
