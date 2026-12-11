@@ -21,7 +21,7 @@ def step_label(index, entry):
     return entry.get('task_name', entry.get('command', f'Task {index + 1}'))
 
 
-def run(entries, run_step, logger, sleep=time.sleep):
+def run(entries, run_step, logger, sleep=time.sleep, end_effector_frame=None):
     """
     Run entries in order; return (success, message).
 
@@ -30,7 +30,7 @@ def run(entries, run_step, logger, sleep=time.sleep):
     steps were taught assuming it succeeded (e.g. closing the gripper after a move that
     never happened). logger needs info() and error() (a ROS logger does).
     """
-    problem = check(entries)
+    problem = check(entries, end_effector_frame)
     if problem:
         logger.error(f"Sequence not started: {problem}")
         return False, f"Sequence not started: {problem}. No step executed."
@@ -65,12 +65,14 @@ def run(entries, run_step, logger, sleep=time.sleep):
     return True, f"Executed {total} tasks: {done} OK, 0 failed."
 
 
-def check(entries):
+def check(entries, end_effector_frame=None):
     """
     Return why the saved sequence cannot run, or None.
 
     Checked before the first step: a hand-edited typo ("sleep_time": "2s", "x": "abc") used to
     raise in the middle of the replay, with the arm already moving, and kill the executor node.
+    A move saved for another end effector frame (another robot, an older profile) is refused:
+    the IK would put this robot's end effector where that frame was, centimetres off.
     """
     for i, entry in enumerate(entries):
         if not isinstance(entry, dict):
@@ -80,6 +82,10 @@ def check(entries):
             float(entry.get('sleep_time', 0.0))
             if task_type == 'move':
                 pose_from_entry(entry)
+                saved = entry.get('target_frame')
+                if end_effector_frame and saved and saved != end_effector_frame:
+                    raise ValueError(f"saved for end effector '{saved}', this robot's IK "
+                                     f"uses '{end_effector_frame}'")
             elif task_type == 'gripper':
                 float(entry.get('position', 0.0))
                 if not all(isinstance(entry.get(k, ''), str) for k in ('command', 'gripper_type')):

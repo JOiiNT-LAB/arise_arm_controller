@@ -115,3 +115,16 @@ def test_malformed_entry_stops_the_sequence_before_any_step(bad):
     (ok, msg), calls, _ = replay([MOVE, bad, CLOSE])
     assert not ok and msg.startswith('Sequence not started: step 2')
     assert calls == []
+
+
+@pytest.mark.parametrize('saved, ok', [
+    ('fr3_link8', True),          # same frame the IK places
+    (None, True),                 # legacy entry without target_frame
+    ('fr3_hand_tcp', False),      # another end effector: would land off by the TCP offset
+])
+def test_check_end_effector_frame(saved, ok):
+    entry = dict(MOVE, target_frame=saved) if saved else MOVE
+    problem = sequence.check([entry], end_effector_frame='fr3_link8')
+    assert (problem is None) == ok
+    if not ok:
+        assert "'fr3_hand_tcp'" in problem

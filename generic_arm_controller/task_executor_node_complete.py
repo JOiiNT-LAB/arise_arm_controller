@@ -51,6 +51,8 @@ class TaskExecutorNode(Node):
 
         # The frame ik_trajectory_node computes the IK in (the profile's base_frame).
         self.target_frame_for_ik = self._param('base_frame', 'base_link')
+        # The frame the IK places: saved poses of another frame are refused (sequence.check).
+        self.end_effector_frame = self._param('end_effector_frame', 'tool0')
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self, spin_thread=True)
 
@@ -163,7 +165,8 @@ class TaskExecutorNode(Node):
             return response
 
         response.success, response.message = sequence.run(
-            entries, self._run_step, self.get_logger())
+            entries, self._run_step, self.get_logger(),
+            end_effector_frame=self.end_effector_frame)
         return response
 
     def _load_sequence(self):
