@@ -243,6 +243,15 @@ class PoseSaverNode(Node):
         elif request.save_mode == 1:
             pose_type = "relative"
             source_frame = request.reference_frame or "aruco_marker"
+            # Only a locked marker is a fixed reference: any other frame (from the LLM, say
+            # "fr3_hand") moves with the arm or skips the lock, and would replay anywhere.
+            if source_frame not in self._trackable_frames:
+                response.success = False
+                response.message = (
+                    f"ERROR: save_mode=1 needs a marker frame {self._trackable_frames}, "
+                    f"got '{source_frame}'.")
+                self.get_logger().error(response.message)
+                return response
         else:
             response.success = False
             response.message = (
@@ -407,10 +416,14 @@ class PoseSaverNode(Node):
 
             # Ora svuota l'array e azzera il file principale
             pose_store.write(self.json_file_path, [])
+            # A new sequence gets a new marker lock: the object may have moved since the
+            # old one, and poses taught against it would replay offset.
+            self._locker.release()
 
             response.success = True
             response.message = (f"{msg_backup}Tutte le voci correnti sono state azzerate "
-                                "in robot_poses_ws.json.")
+                                "in robot_poses_ws.json. Aggancio del marker rilasciato: "
+                                "verra' ripreso alla prossima inquadratura.")
             self.get_logger().info(response.message)
 
         except Exception as e:
