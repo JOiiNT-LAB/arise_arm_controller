@@ -6,6 +6,7 @@ from rclpy.node import Node
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.action import ActionClient
+from action_msgs.msg import GoalStatus
 
 from std_msgs.msg import Float64MultiArray
 from sensor_msgs.msg import JointState
@@ -377,7 +378,6 @@ class GripperManager(Node):
 
         send_goal_future = self.franka_hand_client.send_goal_async(goal_msg)
 
-        import time
         timeout = 5.0
         start = time.time()
 
@@ -402,10 +402,21 @@ class GripperManager(Node):
                 response.message = 'Franka Hand movement completion timeout.'
                 return response
 
-        self.get_logger().info('[FrankaHand] Movement completed successfully.')
-        response.success = True
-        response.message = (f'FrankaHand set to {franka_width:.3f} m '
-                            f'(Logical input: {position:.2f})')
+        # SUCCEEDED covers both reaching the width and stalling on an object
+        # (allow_stalling in Gazebo, a grasp on the real franka_gripper); ABORTED
+        # or CANCELED means the hand did not do what was asked.
+        wrapped = get_result_future.result()
+        result = wrapped.result
+        response.success = wrapped.status == GoalStatus.STATUS_SUCCEEDED
+        response.message = (
+            f'FrankaHand set to {franka_width:.3f} m (Logical input: {position:.2f}), '
+            f'status={wrapped.status} position={result.position:.4f} '
+            f'reached_goal={result.reached_goal} stalled={result.stalled}'
+        )
+        if response.success:
+            self.get_logger().info(f'[FrankaHand] Movement completed: {response.message}')
+        else:
+            self.get_logger().error(f'[FrankaHand] Movement failed: {response.message}')
         return response
 
     # =========================================================
