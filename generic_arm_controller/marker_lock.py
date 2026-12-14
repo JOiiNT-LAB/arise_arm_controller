@@ -52,6 +52,7 @@ Tre filtri, tutti necessari:
 """
 
 import math
+import re
 import time
 
 from rclpy.duration import Duration
@@ -59,6 +60,17 @@ from rclpy.time import Time
 
 from geometry_msgs.msg import TransformStamped
 from tf2_ros import TransformException
+
+
+# Marker frames: "aruco_marker" (aruco_single, one marker_id) and "aruco_marker_<id>"
+# (aruco_markers_tf, one per marker in marker_ids: a device's station, the panel, ...).
+MARKER_FRAME = "aruco_marker"
+_NUMBERED = re.compile(r"aruco_marker_\d+")
+
+
+def is_marker_frame(frame):
+    """True for a frame the camera detects and the lock resolves (never one on the arm)."""
+    return frame == MARKER_FRAME or bool(_NUMBERED.fullmatch(frame or ""))
 
 
 # Soglie di sola diagnostica: oltre queste il lock viene comunque acquisito (non
@@ -163,6 +175,9 @@ class MarkerLocker:
 
     def is_locked(self, frame):
         return frame in self._locked
+
+    def locked_frames(self):
+        return list(self._locked)
 
     def info(self, frame):
         return self._locked_info.get(frame, "nessun aggancio")

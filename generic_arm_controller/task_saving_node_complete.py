@@ -15,7 +15,7 @@ from generic_arm_interfaces.srv import SavePose
 from generic_arm_interfaces.srv import GripperCommand as GripperSrv
 from std_srvs.srv import Trigger
 
-from generic_arm_controller.marker_lock import MarkerLocker
+from generic_arm_controller.marker_lock import MARKER_FRAME, MarkerLocker, is_marker_frame
 from generic_arm_controller import pose_store
 
 
@@ -112,10 +112,11 @@ class PoseSaverNode(Node):
             '/clear_saved_poses, /relock_marker'
         )
 
-        # Frame la cui posa va agganciata invece che riletta a ogni salvataggio.
-        # Indicizzato per nome: piu' marker (es. "marker_26", "marker_28") hanno
-        # ognuno il proprio lock indipendente, senza logica aggiuntiva.
-        self._trackable_frames = ("aruco_marker",)
+        # Frame la cui posa va agganciata invece che riletta a ogni salvataggio
+        # (marker_lock.is_marker_frame). Ogni marker ha il suo lock indipendente:
+        # "aruco_marker" si aggancia da solo appena visto (timer qui sotto), un
+        # marker numerato "aruco_marker_<id>" al primo salvataggio relativo a lui,
+        # cioe' dalla posa di osservazione da cui anche l'esecutore lo agganciera'.
         self._static_tf_broadcaster = StaticTransformBroadcaster(self)
         self._locker = MarkerLocker(
             node=self,
@@ -152,6 +153,9 @@ class PoseSaverNode(Node):
         out.child_frame_id = self._locked_frame_name(frame)
         out.transform = ts.transform
         self._static_tf_broadcaster.sendTransform(out)
+        # Also straight into our buffer: a lock taken inside the /save_pose callback is
+        # looked up right after, before the listener could receive it back from /tf_static.
+        self.tf_buffer.set_transform_static(out, self.get_name())
 
     def _try_lock(self, frame: str):
         """Tenta l'aggancio di `frame`. Ritorna (ok, messaggio)."""
@@ -162,7 +166,7 @@ class PoseSaverNode(Node):
         return True, msg
 
     def _auto_lock_tick(self):
-        for frame in self._trackable_frames:
+        for frame in (MARKER_FRAME,):
             if self._locker.is_locked(frame):
                 continue
             # Sonda leggera prima di impegnarsi nella raccolta degli N campioni:
@@ -198,7 +202,7 @@ class PoseSaverNode(Node):
         quindi un relock fallito lascia intatto quello buono di prima."""
         messages = []
         all_ok = True
-        for frame in self._trackable_frames:
+        for frame in sorted({MARKER_FRAME, *self._locker.locked_frames()}):
             had_lock = self._locker.is_locked(frame)
             ok, msg = self._try_lock(frame)
             if not ok and had_lock:
@@ -278,11 +282,11 @@ class PoseSaverNode(Node):
             source_frame = request.reference_frame or "aruco_marker"
             # Only a locked marker is a fixed reference: any other frame (from the LLM, say
             # "fr3_hand") moves with the arm or skips the lock, and would replay anywhere.
-            if source_frame not in self._trackable_frames:
+            if not is_marker_frame(source_frame):
                 response.success = False
                 response.message = (
-                    f"ERROR: save_mode=1 needs a marker frame {self._trackable_frames}, "
-                    f"got '{source_frame}'.")
+                    f"ERROR: save_mode=1 needs a marker frame ('{MARKER_FRAME}' or "
+                    f"'{MARKER_FRAME}_<id>'), got '{source_frame}'.")
                 self.get_logger().error(response.message)
                 return response
         else:
@@ -300,7 +304,7 @@ class PoseSaverNode(Node):
             now = rclpy.time.Time()
             lock_note = ""
 
-            if source_frame in self._trackable_frames:
+            if is_marker_frame(source_frame):
                 # Il marker NON viene riletto qui: si usa sempre l'aggancio, in
                 # modo che tutte le pose della sessione siano riferite alla
                 # stessa misura di ^B T_M. Se il marker non e' mai stato

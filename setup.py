@@ -55,6 +55,7 @@ setup(
             f'capture_hand_eye = {package_name}.capture_hand_eye:main',
             f'evaluate_hand_eye = {package_name}.evaluate_hand_eye:main',
             f'check_saved_deltas = {package_name}.check_saved_deltas:main',
+            f'aruco_markers_tf = {package_name}.aruco_markers_tf:main',
         ],
     },
 )

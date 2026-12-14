@@ -14,6 +14,7 @@ import time
 
 from generic_arm_controller import pose_store
 from generic_arm_controller import sequence
+from generic_arm_controller.marker_lock import is_marker_frame
 from generic_arm_controller.marker_resolution import MarkerResolver, MODES
 from generic_arm_controller.service_call import call_with_timeout
 from generic_arm_controller.teach_mode_service import TeachModeService
@@ -32,8 +33,6 @@ from tf2_ros import TransformException
 from tf2_ros.buffer import Buffer
 from tf2_ros.transform_listener import TransformListener
 
-# Frames detected by the camera, resolved through the marker lock.
-TRACKABLE_FRAMES = ('aruco_marker',)
 IK_COMPLETION_TIMEOUT_S = 20.0
 GRIPPER_TIMEOUT_S = 10.0
 
@@ -262,7 +261,7 @@ class TaskExecutorNode(Node):
 
     def _to_ik_frame(self, pose, source_frame, task_name):
         """Express pose in the IK frame; None (failure reason set) if it can't be."""
-        if source_frame in TRACKABLE_FRAMES:
+        if is_marker_frame(source_frame):  # detected by the camera: through the lock
             transform = self._markers.resolve(source_frame, task_name)
         else:
             try:

@@ -6,7 +6,7 @@ from launch.actions import (
     OpaqueFunction,
     TimerAction,
 )
-from launch.conditions import IfCondition
+from launch.conditions import IfCondition, LaunchConfigurationEquals, LaunchConfigurationNotEquals
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
@@ -117,6 +117,12 @@ def generate_launch_description():
     marker_size_arg = DeclareLaunchArgument(
         'marker_size', default_value='0.15',
         description='Lato del marker ArUco in metri.'
+    )
+    marker_ids_arg = DeclareLaunchArgument(
+        'marker_ids', default_value='',
+        description=('More markers, one TF frame each (aruco_marker_<id>), e.g. "26,31,32,33": '
+                     'aruco_ros marker_publisher + aruco_markers_tf instead of aruco_single, '
+                     'marker_id also as aruco_marker. All of marker_size. Empty: aruco_single.')
     )
     aruco_image_topic_arg = DeclareLaunchArgument(
         'aruco_image_topic', default_value='/camera/camera/color/image_raw',
@@ -249,7 +255,37 @@ def generate_launch_description():
         remappings=[
             ('/image', LaunchConfiguration('aruco_image_topic')),
             ('/camera_info', LaunchConfiguration('aruco_camera_info_topic'))
-        ]
+        ],
+        condition=LaunchConfigurationEquals('marker_ids', ''),
+    )
+    # Several markers: every one in the image, then one TF per id in marker_ids. The debug
+    # image is /aruco_markers/result (aruco_single's is /aruco_single/result).
+    aruco_markers_node = Node(
+        package='aruco_ros',
+        executable='marker_publisher',
+        name='aruco_markers',
+        output='screen',
+        parameters=[{
+            'marker_size': LaunchConfiguration('marker_size'),
+            'camera_frame': 'camera_color_optical_frame',
+            'reference_frame': 'camera_color_optical_frame',
+        }],
+        remappings=[
+            ('/image', LaunchConfiguration('aruco_image_topic')),
+            ('/camera_info', LaunchConfiguration('aruco_camera_info_topic'))
+        ],
+        condition=LaunchConfigurationNotEquals('marker_ids', ''),
+    )
+    aruco_markers_tf_node = Node(
+        package='generic_arm_controller',
+        executable='aruco_markers_tf',
+        name='aruco_markers_tf',
+        output='screen',
+        parameters=[robot_profile, {
+            'marker_ids': LaunchConfiguration('marker_ids'),
+            'primary_id': LaunchConfiguration('marker_id'),
+        }],
+        condition=LaunchConfigurationNotEquals('marker_ids', ''),
     )
     # -----------------------------------------------------------------------
     # llm_app — FIX 1: deve partire PER ULTIMO.
@@ -305,6 +341,7 @@ def generate_launch_description():
         robot_arg,
         marker_id_arg,
         marker_size_arg,
+        marker_ids_arg,
         aruco_image_topic_arg,
         aruco_camera_info_topic_arg,
         # 1. TF statica calibrazione (non ha dipendenze)
@@ -325,6 +362,8 @@ def generate_launch_description():
         realsense_launch,
         qb_launch,
         aruco_detect_node,
+        aruco_markers_node,
+        aruco_markers_tf_node,
         # 6. llm_app — ULTIMO, con ritardo esplicito
         llm_app_delayed,
         hand_gestures_delayed,
