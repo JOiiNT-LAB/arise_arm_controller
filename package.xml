@@ -22,5 +22,37 @@
 
   <export>
     <build_type>ament_cmake</build_type>
+    <!-- ROS4HRI skill definition, read by llm_app; values, range, required_if, confirm,
+         timeout_s and examples are extensions of its schema -->
+    <skill content-type="yaml">
+      id: gripper
+      version: 1.0.0
+      description: >-
+        Move the gripper (the hand) IMMEDIATELY: open it, close it or bring it to a partial opening.
+        Not for requests that say "save" or "record".
+      interface: service
+      default_interface_path: /gripper/command
+      datatype: generic_arm_interfaces/srv/GripperCommand
+      functional_domains: [manipulation]
+      parameters:
+        in:
+          - name: command
+            type: string
+            required: true
+            values: [open, close, move]
+            description: '"move" for a partial opening, even if the request says open or close.'
+          - name: position
+            type: float
+            range: [0.0, 1.0]
+            required_if: {command: move}
+            description: Only with "move". 0.0 is closed, 1.0 is open.
+      confirm: true
+      timeout_s: 10.0
+      examples:
+        - '"open the hand" -> {"intent": "gripper", "command": "open"}'
+        - '"release the object", "lascia andare il pezzo" -> {"intent": "gripper", "command": "open"}'
+        - '"grab the object", "prendi il pezzo" -> {"intent": "gripper", "command": "close"}'
+        - '"porta la pinza a metà" -> {"intent": "gripper", "command": "move", "position": 0.5}'
+    </skill>
   </export>
 </package>
