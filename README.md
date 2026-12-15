@@ -55,6 +55,7 @@ stack for the profile `config/robots/<robot>.yaml`:
 | `enable_llm` | `true` | include `llm_app/llm_app.launch.py` after 3 s (needs `llm_app` and `launch_pal`) |
 | `enable_gestures` | `false` | include `hand_gestures/hand_gestures.launch.py` after 3 s: webcam hand gestures, commands sent through `llm_app` (see [gesture control](../../../docs/gesture-control.md)) |
 | `marker_id` / `marker_size` | `26` / `0.15` | ArUco marker id and side in metres |
+| `marker_ids` | empty | several markers, e.g. `26,31,32,33`: starts `aruco_ros marker_publisher` + `aruco_markers_tf` instead of `aruco_single`, one TF `aruco_marker_<id>` per id (`marker_id` is also published as `aruco_marker`) |
 | `aruco_image_topic` / `aruco_camera_info_topic` | `/camera/camera/color/image_raw` / `.../camera_info` | camera topics for `aruco_ros` |
 
 The launch also publishes the hand-eye calibration
@@ -82,6 +83,7 @@ the robot model, as in the FR3 simulation).
 | `task_saving_node_complete` | TF | static TF `aruco_marker_locked_teach` | servers `/save_pose` (`SavePose`), `/save_gripper_action` (`GripperCommand`), `/clear_saved_poses`, `/relock_marker` (`Trigger`) |
 | `task_executor_node_complete` | `/ik_action_result`, `/ik_action_result_reason`, TF | `/target_cartesian_pose`, static TF `aruco_marker_locked_run`, `/teach_mode` (Bool, latched), `/sequence_running` (Bool, latched) | servers `/execute_saved_tasks` (`Trigger`), `/set_teach_mode` (`SetBool`); clients `/gripper/sequence_command`, `<controller_manager>/list_controllers`, `/switch_controller` |
 | `aruco_single` (`aruco_ros`) | `aruco_image_topic`, `aruco_camera_info_topic` | TF `camera_color_optical_frame` → `aruco_marker`, `/aruco_single/pose` | — |
+| `aruco_markers_tf` (only with `marker_ids`) | `/aruco_markers/markers` (`aruco_msgs/MarkerArray`) | TF `camera_color_optical_frame` → `aruco_marker_<id>` | — |
 
 Topic names come from the profile (`pose_topic`, `fk_pose_topic`, ...); the values above are the
 ones all current profiles use.
@@ -103,6 +105,7 @@ the parameters it declares.
 | `joint_names` | IK | controlled joints, in controller order |
 | `action_server_name` | IK | `FollowJointTrajectory` server of the trajectory controller |
 | `pose_topic`, `joint_states_topic`, `ik_result_topic`, `fk_pose_topic` | IK, FK | topic names |
+| `ik_result_reason_topic` | IK | topic where the IK publishes the failure reason (default `/ik_action_result_reason`) |
 | `ik_tolerance`, `ik_max_iter`, `ik_dt`, `ik_damping` | IK | damped least-squares IK tuning |
 | `trajectory_duration` | IK | minimum duration of a move, seconds |
 | `max_joint_speed` | IK | rad/s; the trajectory is stretched so no joint goes faster. `0` disables |
@@ -118,6 +121,7 @@ the parameters it declares.
 | `marker_lock_mode` | executor | `once` (measure once per sequence, default) or `live` (every waypoint, debug only) |
 | `teach_mode_controller` | executor | controller deactivated by `/set_teach_mode` for hand-guiding; empty (default) = no teach mode. Only `fr3_real` sets it |
 | `controller_manager` | executor | controller manager namespace for teach mode (`/controller_manager`) |
+| `use_sim_time` | all nodes | set to true in the fr3 and ur10e simulation profiles |
 
 Current profiles:
 
@@ -144,8 +148,8 @@ For each target `ik_trajectory_node` solves the IK from the current joint state 
 two-point trajectory. It **refuses** the target, sends no goal and publishes `false` on
 `/ik_action_result` with the reason on `/ik_action_result_reason` when:
 
-- the pose's `frame_id` is not `base_frame` (the node never transforms poses, so a pose in
-  another frame would be silently misread);
+- the pose's `frame_id` is non-empty and differs from `base_frame` (the node never transforms poses, so a pose in
+  another frame would be silently misread); an empty `frame_id` is accepted with a warning;
 - the pose contains NaN or infinite values;
 - the IK solution contains NaN, or a joint would move more than `max_joint_step_rad`.
 
@@ -172,7 +176,7 @@ ros2 service call /relock_marker       std_srvs/srv/Trigger "{}"            # re
 | `save_mode` | `end_effector_frame` recorded relative to |
 |---|---|
 | 0 | `base_frame` |
-| 1 | `reference_frame`, i.e. `aruco_marker` (the frame published by `aruco_single`; empty = `aruco_marker`) |
+| 1 | `reference_frame`, i.e. `aruco_marker` (the frame published by `aruco_single`; empty = `aruco_marker`). `reference_frame` accepts only `aruco_marker` or `aruco_marker_<id>`; any other value is refused |
 
 Any other value is refused. There is no camera-relative mode: the camera is mounted on the arm,
 so the end effector is always at the same offset from it and such a pose would carry no
@@ -181,14 +185,23 @@ that says so. Saved sequences are unaffected: they store the frame, not the mode
 
 The sequence (poses and gripper actions, in order) is stored in
 `~/ros2_ws/src/task_result/robot_poses_ws.json`. The saving node reads it again at every save
-and clear (`pose_store.py`), so the file can be edited by hand while the stack runs. A file that
-isn't a JSON list is never overwritten: the save fails and says so. `/clear_saved_poses` backs
-up whatever is in the file to `backup_poses_<timestamp>.json` before emptying it. The executor publishes each pose on
+and clear (`pose_store.py`), so the file can be edited by hand while the stack runs. A file
+that isn't a JSON list is never overwritten by a save: the save fails and says so.
+`/clear_saved_poses` backs up whatever is in the file to `backup_poses_<timestamp>.json` and
+then writes `[]`.
+The executor publishes each pose on
 `/target_cartesian_pose` and waits up to 20 s for `/ik_action_result`; gripper steps call
 `/gripper/command` (10 s timeout). The sequence **stops at the first failed step**, because
 the following steps were taught assuming it succeeded (e.g. closing the gripper after a move
 that never happened): the response says which step failed, why, and how many were not executed. A short pause follows each successful step (0.4 s after
 a move, 1.5 s after a gripper action), overridable per step with `sleep_time` in the JSON.
+
+Other refusals:
+
+- `/save_pose` is refused when the last `/joint_states` message is older than 0.5 s.
+- A second `/execute_saved_tasks` is refused while one sequence is already running.
+- A saved move whose `end_effector_frame` differs from the current one is refused when the sequence is validated.
+- `/clear_saved_poses` also releases the marker lock.
 
 ### Marker lock (mode 1)
 
@@ -197,7 +210,7 @@ relative to the base is **measured once** (average of `marker_lock_samples` dete
 farther than `marker_min_reliable_distance_m` and younger than `marker_max_tf_age_s`) and then
 reused for every waypoint of the sequence (`marker_lock.py`):
 
-- while teaching, the lock is taken the first time the marker is seen and published as
+- while teaching, the lock is taken the first time the marker is seen (numbered markers `aruco_marker_<id>` are locked at the first save instead) and published as
   `aruco_marker_locked_teach`; if the object is moved, call `/relock_marker`;
 - while replaying, every `/execute_saved_tasks` run drops the previous lock and takes a new
   one at its first marker-relative waypoint (`aruco_marker_locked_run`), since the object may
@@ -228,7 +241,7 @@ latched on `/teach_mode` (`std_msgs/Bool`, transient local). Logic in `teach_mod
 ```bash
 ros2 service call /gripper/command generic_arm_interfaces/srv/GripperCommand "{command: 'close'}"
 ros2 service call /gripper/command generic_arm_interfaces/srv/GripperCommand "{command: 'open'}"
-ros2 service call /gripper/command generic_arm_interfaces/srv/GripperCommand "{command: 'move', position: 0.5}"   # 0 open .. 1 closed
+ros2 service call /gripper/command generic_arm_interfaces/srv/GripperCommand "{command: 'move', position: 0.5}"   # 1 open .. 0 closed (open = 1.0, close = 0.0)
 ```
 
 The gripper is chosen by the profile's `default_gripper_type` (the request's `gripper_type`
@@ -237,7 +250,7 @@ Franka Hand, RG2.
 
 | Type | Driven through |
 |---|---|
-| `robotiq` | action `/robotiq_gripper_controller/gripper_cmd`, commands on `/robotiq_gripper_controller/commands` |
+| `robotiq` | velocity commands published on `/robotiq_gripper_controller/commands` (the action `/robotiq_gripper_controller/gripper_cmd` is only used to check readiness when `auto` picks a gripper) |
 | `franka_hand` | action `franka_hand_gripper_action` (`control_msgs/GripperCommand`), or the native `<franka_hand_namespace>/move` action (for both open and close) when `franka_hand_native_actions: true` |
 | `rg2` | `/finger_width_trajectory_controller/joint_trajectory` |
 | `softhand` | service `/qb_softhand_industry_communication_handler/set_command` (start the driver with `enable_qb:=true`) |
@@ -297,11 +310,34 @@ generic_arm_controller/
 │   ├── pose_store.py                              (the saved sequence file, one path for all)
 │   ├── sequence.py                                (replay rules: order, stop at first failure, pauses)
 │   ├── marker_resolution.py, teach_mode_service.py (executor: marker lock in replay, /set_teach_mode)
+│   ├── aruco_markers_tf.py                        (one TF per marker id, `marker_ids` launch argument)
+│   ├── README.md                                  (contract of the Python package)
 │   ├── service_call.py                            (call a service from a callback, with timeout)
 │   ├── capture_hand_eye.py, evaluate_hand_eye.py, install_hand_eye.py, hand_eye/
 │   └── validate_pipeline.py, check_saved_deltas.py
-└── test/  test_ik_safety.py, test_hand_eye.py, test_teach_mode.py, test_pose_store.py, test_sequence.py + ament linters
+└── test/  test_ik_safety.py, test_hand_eye.py, test_teach_mode.py, test_pose_store.py, test_sequence.py,
+           test_gripper_manager.py, test_marker_frames.py + ament linters
 ```
+
+Per-directory contracts (Interface, Invariants, Side Effects):
+[`generic_arm_controller/`](./generic_arm_controller/README.md),
+[`generic_arm_controller/hand_eye/`](./generic_arm_controller/hand_eye/README.md),
+[`launch/`](./launch/README.md).
+
+## Package contract
+
+- **Invariants**: IK targets must be in `base_frame`; a sequence stops at the first failed step;
+  marker-relative poses use one locked marker estimate per sequence; a save never overwrites a
+  saved-sequence file that is not a JSON list (`/clear_saved_poses` backs it up and writes `[]`);
+  `/gripper/command` is refused while a sequence
+  runs. Details and sources: [`generic_arm_controller/README.md`](./generic_arm_controller/README.md).
+- **Side effects**: writes `~/ros2_ws/src/task_result/robot_poses_ws.json` and its backups,
+  `/tmp/<robot_type>_pinocchio_final_<pid>.urdf`, hand-eye files under `calibration_results/`,
+  and publishes static TF (`*_locked_teach`, `*_locked_run`).
+- `setup.py` installs `launch/`, `config/`, `calibration_results/` and the console scripts listed in
+  the Python package contract.
+
+Tests:
 
 ```bash
 colcon test --packages-select generic_arm_controller && colcon test-result --verbose
