@@ -21,7 +21,11 @@ def step_label(index, entry):
     return entry.get('task_name', entry.get('command', f'Task {index + 1}'))
 
 
-def run(entries, run_step, logger, sleep=time.sleep, end_effector_frame=None):
+STOPPED = 'Sequence stopped by request'
+
+
+def run(entries, run_step, logger, sleep=time.sleep, end_effector_frame=None,
+        should_stop=lambda: False):
     """
     Run entries in order; return (success, message).
 
@@ -29,6 +33,8 @@ def run(entries, run_step, logger, sleep=time.sleep, end_effector_frame=None):
     (ok, failure_reason). The sequence stops at the first failed step: the following
     steps were taught assuming it succeeded (e.g. closing the gripper after a move that
     never happened). logger needs info() and error() (a ROS logger does).
+    should_stop() is checked before every step and after a failed one: if true the
+    sequence ends with STOPPED.
     """
     problem = check(entries, end_effector_frame)
     if problem:
@@ -38,6 +44,9 @@ def run(entries, run_step, logger, sleep=time.sleep, end_effector_frame=None):
     total = len(entries)
     done = 0
     for i, entry in enumerate(entries):
+        if should_stop():
+            logger.error(f"{STOPPED} before step {i + 1}/{total}.")
+            return False, STOPPED
         task_type = entry.get('task_type', 'move')
         label = step_label(i, entry)
         logger.info(f"--- [{i + 1}/{total}] type={task_type}  label={label} ---")
@@ -47,6 +56,9 @@ def run(entries, run_step, logger, sleep=time.sleep, end_effector_frame=None):
         else:
             ok, reason = False, f"Unrecognized task_type '{task_type}'"
 
+        if not ok and should_stop():
+            logger.error(f"{STOPPED} during step {i + 1}/{total}.")
+            return False, STOPPED
         if not ok:
             reason = reason or 'unknown reason'
             skipped = total - (i + 1)

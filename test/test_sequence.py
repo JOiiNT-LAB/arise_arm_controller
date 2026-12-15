@@ -128,3 +128,17 @@ def test_check_end_effector_frame(saved, ok):
     assert (problem is None) == ok
     if not ok:
         assert "'fr3_hand_tcp'" in problem
+
+
+def test_should_stop_ends_sequence_before_next_step():
+    calls = []
+    stop = {'v': False}
+
+    def step(t, e):
+        calls.append(e)
+        stop['v'] = True
+        return True, ''
+    entries = [{'task_type': 'gripper'}, {'task_type': 'gripper'}]
+    ok, msg = sequence.run(entries, step, FakeLogger(), sleep=lambda s: None,
+                           should_stop=lambda: stop['v'])
+    assert not ok and msg == sequence.STOPPED and len(calls) == 1

@@ -25,7 +25,7 @@ from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
-from std_msgs.msg import Bool, String
+from std_msgs.msg import Bool, Empty, String
 from std_srvs.srv import Trigger
 from std_srvs.srv._trigger import Trigger_Response
 from tf2_geometry_msgs import do_transform_pose_stamped
@@ -47,6 +47,8 @@ class TaskExecutorNode(Node):
         # run twice at once (e.g. "execute tasks" repeated in the chat before the previous
         # run ends): a second request is refused, not queued.
         self._exec_lock = threading.Lock()
+        # Set by /stop_sequence, cleared when a sequence starts.
+        self._stop_event = threading.Event()
 
         # The frame ik_trajectory_node computes the IK in (the profile's base_frame).
         self.target_frame_for_ik = self._param('base_frame', 'base_link')
@@ -98,6 +100,10 @@ class TaskExecutorNode(Node):
         self._running_pub.publish(Bool(data=False))
         self.create_service(Trigger, 'execute_saved_tasks', self.execute_saved_tasks_callback,
                             callback_group=cb_group)
+        self.create_service(Trigger, 'stop_sequence', self.stop_sequence_callback,
+                            callback_group=cb_group)
+        # ik_trajectory_node cancels the trajectory goal it holds when this arrives.
+        self._ik_cancel_pub = self.create_publisher(Empty, '/ik_cancel', 10)
         # Why the last step failed, for the sequence result message.
         self._last_task_failure_reason = ""
 
@@ -136,6 +142,7 @@ class TaskExecutorNode(Node):
             response.message = "Una sequenza è già in esecuzione - attendi che finisca."
             self.get_logger().warn(response.message)
             return response
+        self._stop_event.clear()
         try:
             if self._teach_mode.active:
                 response.success = False
@@ -165,7 +172,17 @@ class TaskExecutorNode(Node):
 
         response.success, response.message = sequence.run(
             entries, self._run_step, self.get_logger(),
-            end_effector_frame=self.end_effector_frame)
+            end_effector_frame=self.end_effector_frame, should_stop=self._stop_event.is_set)
+        return response
+
+    def stop_sequence_callback(self, request, response):
+        running = self._exec_lock.locked()
+        if running:
+            self._stop_event.set()
+            self._ik_cancel_pub.publish(Empty())
+        response.success = True
+        response.message = 'Stop requested' if running else 'Nothing running'
+        self.get_logger().warn(response.message)
         return response
 
     def _load_sequence(self):
@@ -203,6 +220,8 @@ class TaskExecutorNode(Node):
         position = float(task_data.get('position', 0.0))
         gripper_type = task_data.get('gripper_type', 'auto')
 
+        if self._stop_event.is_set():
+            return False
         if not self.gripper_client.service_is_ready():
             self.get_logger().warn("GripperManager non pronto, attendo 5 s...")
             if not self.gripper_client.wait_for_service(timeout_sec=5.0):
@@ -293,6 +312,8 @@ class TaskExecutorNode(Node):
         start = self.get_clock().now()
         while not self.ik_action_result_received:
             time.sleep(0.01)
+            if self._stop_event.is_set():
+                return False
             elapsed = (self.get_clock().now() - start).nanoseconds / 1e9
             if elapsed > IK_COMPLETION_TIMEOUT_S:
                 self._last_task_failure_reason = (

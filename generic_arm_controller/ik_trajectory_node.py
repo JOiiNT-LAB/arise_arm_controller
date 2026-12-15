@@ -8,7 +8,7 @@ from rclpy.action import ActionClient
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import JointState
-from std_msgs.msg import Bool, String
+from std_msgs.msg import Bool, Empty, String
 from trajectory_msgs.msg import JointTrajectoryPoint
 
 import pinocchio as pin
@@ -168,6 +168,8 @@ class IKTrajectoryNode(Node):
         # ------------------------------------------------------------------ #
         self.create_subscription(PoseStamped, pose_topic,         self.pose_callback,  10)
         self.create_subscription(JointState,  joint_states_topic, self.joint_callback, 10)
+        self.create_subscription(Empty, '/ik_cancel', self._cancel_callback, 10)
+        self._goal_handle = None
         self.get_logger().info(f'Subscribed to: {pose_topic}, {joint_states_topic}')
 
         self._action_client = ActionClient(self, FollowJointTrajectory, action_server_name)
@@ -384,10 +386,18 @@ class IKTrajectoryNode(Node):
             self._publish_failure('Goal rejected by action server.')
             return
         self.get_logger().info('Goal accepted.')
+        self._goal_handle = handle
         self._get_result_future = handle.get_result_async()
         self._get_result_future.add_done_callback(self._get_result_callback)
 
+    def _cancel_callback(self, _msg):
+        # The result callback then reports the canceled status as a failure.
+        if self._goal_handle is not None:
+            self.get_logger().warn('Cancel requested: stopping the trajectory.')
+            self._goal_handle.cancel_goal_async()
+
     def _get_result_callback(self, future):
+        self._goal_handle = None
         status = future.result().status
         result = future.result().result
         msg = Bool()
