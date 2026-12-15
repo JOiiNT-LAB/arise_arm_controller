@@ -23,7 +23,7 @@
   <export>
     <build_type>ament_cmake</build_type>
     <!-- ROS4HRI skill definitions, read by llm_app; values, range, pattern, required_if, only_if,
-         fallback, confirm, timeout_s and examples are extensions of its schema -->
+         fallback, field, confirm, timeout_s and examples are extensions of its schema -->
     <skill content-type="yaml">
       id: gripper
       version: 1.0.0
@@ -137,6 +137,71 @@
       examples:
         - '"look at the marker again", "the object moved, update the marker" -> {"intent": "relock_marker"}'
         - '"riaggancia il marker" -> {"intent": "relock_marker"}'
+    </skill>
+    <skill content-type="yaml">
+      id: save_gripper
+      version: 1.0.0
+      description: >-
+        SAVE or RECORD a gripper (hand) action in the sequence, without moving the gripper now. Only
+        for requests that say to save, record or remember the gripper open, closed or at an opening.
+      interface: service
+      default_interface_path: /save_gripper_action
+      datatype: generic_arm_interfaces/srv/GripperCommand
+      functional_domains: [manipulation]
+      parameters:
+        in:
+          - name: command
+            type: string
+            required: true
+            values: [open, close, move]
+            description: '"move" for a partial opening.'
+          - name: position
+            type: float
+            range: [0.0, 1.0]
+            required_if: {command: move}
+            description: Only with "move". 0.0 is closed, 1.0 is open.
+      confirm: false
+      timeout_s: 10.0
+      examples:
+        - '"save open", "registra la mano aperta" -> {"intent": "save_gripper", "command": "open"}'
+        - '"record closed", "salva la pinza chiusa" -> {"intent": "save_gripper", "command": "close"}'
+        - '"save gripper at 50 percent" -> {"intent": "save_gripper", "command": "move", "position": 0.5}'
+    </skill>
+    <skill content-type="yaml">
+      id: teach_mode
+      version: 1.0.0
+      description: >-
+        Switch hand-guiding (teach mode) ON or OFF, so the arm can be moved by hand.
+      interface: service
+      default_interface_path: /set_teach_mode
+      datatype: std_srvs/srv/SetBool
+      functional_domains: [manipulation]
+      parameters:
+        in:
+          - name: enable
+            field: data
+            type: bool
+            required: true
+            description: true to turn it on, false to turn it off.
+      confirm: true
+      timeout_s: 10.0
+      examples:
+        - '"I want to guide the arm by hand", "attiva la guida manuale" -> {"intent": "teach_mode", "enable": true}'
+        - '"teach mode off", "basta guida a mano" -> {"intent": "teach_mode", "enable": false}'
+        - '"teach mode" -> {"intent": "none", "message": "Say whether to turn teach mode on or off."}'
+    </skill>
+    <skill content-type="yaml">
+      id: stop
+      version: 1.0.0
+      description: STOP what the robot is doing now.
+      interface: service
+      default_interface_path: /stop_sequence
+      datatype: std_srvs/srv/Trigger
+      functional_domains: [manipulation]
+      confirm: false
+      timeout_s: 10.0
+      examples:
+        - '"abort", "interrompi la sequenza" -> {"intent": "stop"}'
     </skill>
   </export>
 </package>
