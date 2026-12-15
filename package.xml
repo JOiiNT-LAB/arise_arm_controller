@@ -22,8 +22,8 @@
 
   <export>
     <build_type>ament_cmake</build_type>
-    <!-- ROS4HRI skill definition, read by llm_app; values, range, required_if, confirm,
-         timeout_s and examples are extensions of its schema -->
+    <!-- ROS4HRI skill definitions, read by llm_app; values, range, pattern, required_if, only_if,
+         fallback, confirm, timeout_s and examples are extensions of its schema -->
     <skill content-type="yaml">
       id: gripper
       version: 1.0.0
@@ -53,6 +53,61 @@
         - '"release the object", "lascia andare il pezzo" -> {"intent": "gripper", "command": "open"}'
         - '"grab the object", "prendi il pezzo" -> {"intent": "gripper", "command": "close"}'
         - '"porta la pinza a metà" -> {"intent": "gripper", "command": "move", "position": 0.5}'
+    </skill>
+    <skill content-type="yaml">
+      id: save_pose
+      version: 1.0.0
+      description: >-
+        Save, record or remember where the ARM is now (position, pose, point, spot) in the sequence.
+        Not for gripper actions.
+      interface: service
+      default_interface_path: /save_pose
+      datatype: generic_arm_interfaces/srv/SavePose
+      functional_domains: [manipulation]
+      parameters:
+        in:
+          - name: save_mode
+            type: int
+            required: true
+            values: [0, 1]
+            description: >-
+              0 = relative to the robot base, when no marker or object is mentioned. 1 = relative to
+              the marker, ONLY if the user explicitly mentions the marker or an object.
+          - name: reference_frame
+            type: string
+            pattern: 'aruco_marker(_[0-9]+)?'
+            required_if: {save_mode: 1}
+            only_if: {save_mode: 1}
+            description: >-
+              Only with save_mode 1: exactly "aruco_marker", or "aruco_marker_N" when the user names
+              the marker number N.
+          - name: task_name
+            type: string
+            pattern: '[a-z0-9_]{1,40}'
+            fallback: voice_saved_pose
+            description: Short snake_case name in English, e.g. "save_home" or "approach_marker".
+      confirm: false
+      timeout_s: 10.0
+      examples:
+        - '"save current position" -> {"intent": "save_pose", "save_mode": 0}'
+        - '"remember this point", "ricorda questo punto" -> {"intent": "save_pose", "save_mode": 0}'
+        - '"save this as home" -> {"intent": "save_pose", "save_mode": 0, "task_name": "save_home"}'
+        - '"save position with respect to the marker", "store this above the object" -> {"intent": "save_pose", "save_mode": 1, "reference_frame": "aruco_marker"}'
+        - '"salva la posa rispetto al marker 31" -> {"intent": "save_pose", "save_mode": 1, "reference_frame": "aruco_marker_31"}'
+        - '"save pose relative to the camera" -> {"intent": "none", "message": "Saving relative to the camera is not supported: save relative to the robot base or to the marker."}'
+    </skill>
+    <skill content-type="yaml">
+      id: execute_tasks
+      version: 1.0.0
+      description: Run the saved sequence. The arm moves.
+      interface: service
+      default_interface_path: /execute_saved_tasks
+      datatype: std_srvs/srv/Trigger
+      functional_domains: [manipulation]
+      confirm: true
+      timeout_s: 600.0  # up to 20 s per move and 10 s per gripper step, plus pauses
+      examples:
+        - '"run the saved tasks", "esegui la sequenza" -> {"intent": "execute_tasks"}'
     </skill>
   </export>
 </package>
