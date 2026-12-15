@@ -37,5 +37,7 @@
   <export>
     <build_type>ament_python</build_type>
     <implements type="skill" package="generic_arm_interfaces" id="gripper" />
+    <implements type="skill" package="generic_arm_interfaces" id="save_pose" />
+    <implements type="skill" package="generic_arm_interfaces" id="execute_tasks" />
   </export>
 </package>
