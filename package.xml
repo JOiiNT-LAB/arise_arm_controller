@@ -109,5 +109,34 @@
       examples:
         - '"run the saved tasks", "esegui la sequenza" -> {"intent": "execute_tasks"}'
     </skill>
+    <skill content-type="yaml">
+      id: clear_poses
+      version: 1.0.0
+      description: Delete ALL the saved poses and empty the sequence.
+      interface: service
+      default_interface_path: /clear_saved_poses
+      datatype: std_srvs/srv/Trigger
+      functional_domains: [manipulation]
+      confirm: true
+      timeout_s: 10.0
+      examples:
+        - '"delete the sequence", "cancella tutte le pose" -> {"intent": "clear_poses"}'
+    </skill>
+    <skill content-type="yaml">
+      id: relock_marker
+      version: 1.0.0
+      description: >-
+        LOOK AT THE MARKER AGAIN and update where it is, typically because the object was MOVED. It
+        does not save a pose and does not move the arm.
+      interface: service
+      default_interface_path: /relock_marker
+      datatype: std_srvs/srv/Trigger
+      functional_domains: [manipulation]
+      confirm: false
+      timeout_s: 10.0
+      examples:
+        - '"look at the marker again", "the object moved, update the marker" -> {"intent": "relock_marker"}'
+        - '"riaggancia il marker" -> {"intent": "relock_marker"}'
+    </skill>
   </export>
 </package>
