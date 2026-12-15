@@ -41,5 +41,8 @@
     <implements type="skill" package="generic_arm_interfaces" id="execute_tasks" />
     <implements type="skill" package="generic_arm_interfaces" id="clear_poses" />
     <implements type="skill" package="generic_arm_interfaces" id="relock_marker" />
+    <implements type="skill" package="generic_arm_interfaces" id="save_gripper" />
+    <implements type="skill" package="generic_arm_interfaces" id="teach_mode" />
+    <implements type="skill" package="generic_arm_interfaces" id="stop" />
   </export>
 </package>
