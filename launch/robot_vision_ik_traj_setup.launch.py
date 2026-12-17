@@ -4,7 +4,6 @@ from launch.actions import (
     DeclareLaunchArgument,
     IncludeLaunchDescription,
     OpaqueFunction,
-    TimerAction,
 )
 from launch.conditions import IfCondition, LaunchConfigurationEquals, LaunchConfigurationNotEquals
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
@@ -86,17 +85,6 @@ def generate_launch_description():
         'enable_qb',
         default_value='false',
         description='Enable QBSofthand gripper'
-    )
-    enable_llm_arg = DeclareLaunchArgument(
-        'enable_llm',
-        default_value='true',
-        description='Enable LLM app (richiede launch_pal installato)'
-    )
-    enable_gestures_arg = DeclareLaunchArgument(
-        'enable_gestures',
-        default_value='false',
-        description=('Enable hand gesture control (hand_gestures: webcam + MediaPipe); '
-                     'its commands go through llm_app, so it needs enable_llm')
     )
     robot_arg = DeclareLaunchArgument(
         'robot',
@@ -288,56 +276,12 @@ def generate_launch_description():
         condition=LaunchConfigurationNotEquals('marker_ids', ''),
     )
     # -----------------------------------------------------------------------
-    # llm_app — FIX 1: deve partire PER ULTIMO.
-    # Tutti i servizi di cui ha bisogno (/save_pose, /gripper/command, ecc.)
-    # devono essere già registrati quando llm_app fa il wait_for_service.
-    #
-    # FIX 2 (timing): usiamo TimerAction con un ritardo di 3 secondi per
-    # dare tempo ai nodi sopra di completare il loro __init__ e registrare
-    # i servizi ROS prima che llm_app inizi a cercarli.
-    # Aumenta il valore se vedi ancora timeout nell'avvio.
-    # -----------------------------------------------------------------------
-    llm_app_launch = IncludeLaunchDescription(
-        PathJoinSubstitution([
-            FindPackageShare('llm_app'),
-            'launch',
-            'llm_app.launch.py',
-        ])
-    )
-
-    llm_app_delayed = TimerAction(
-        period=3.0,
-        actions=[llm_app_launch],
-        condition=IfCondition(LaunchConfiguration('enable_llm')),
-    )
-
-    # -----------------------------------------------------------------------
-    # Hand gestures (optional): camera -> gesture detector -> commander, which
-    # sends its commands to the llm_app skill, so it starts with the same delay.
-    # -----------------------------------------------------------------------
-    hand_gestures_delayed = TimerAction(
-        period=3.0,
-        actions=[IncludeLaunchDescription(
-            PathJoinSubstitution([
-                FindPackageShare('hand_gestures'),
-                'launch',
-                'hand_gestures.launch.py',
-            ])
-        )],
-        condition=IfCondition(LaunchConfiguration('enable_gestures')),
-    )
-
-    # -----------------------------------------------------------------------
-    # Ordine di avvio dichiarativo
-    # (ROS 2 non garantisce ordine tra Node(), ma il TimerAction garantisce
-    # che llm_app parta dopo che i nodi sopra hanno avuto tempo di inizializzarsi)
+    # Ordine di avvio dichiarativo (ROS 2 non garantisce ordine tra Node())
     # -----------------------------------------------------------------------
     return LaunchDescription([
         # Argomenti
         enable_realsense_arg,
         enable_qb_arg,
-        enable_llm_arg,
-        enable_gestures_arg,
         robot_arg,
         marker_id_arg,
         marker_size_arg,
@@ -364,7 +308,4 @@ def generate_launch_description():
         aruco_detect_node,
         aruco_markers_node,
         aruco_markers_tf_node,
-        # 6. llm_app — ULTIMO, con ritardo esplicito
-        llm_app_delayed,
-        hand_gestures_delayed,
     ])

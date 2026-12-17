@@ -52,11 +52,12 @@ stack for the profile `config/robots/<robot>.yaml`:
 | `robot` | `ur10e` | profile `config/robots/<robot>.yaml` (`ur10e`, `fr3`, `fr3_real`) |
 | `enable_realsense` | `false` | include `realsense2_camera/rs_launch.py` |
 | `enable_qb` | `false` | include the QB SoftHand Industry driver |
-| `enable_llm` | `true` | include `llm_app/llm_app.launch.py` after 3 s (needs `llm_app` and `launch_pal`) |
-| `enable_gestures` | `false` | include `hand_gestures/hand_gestures.launch.py` after 3 s: webcam hand gestures, commands sent through `llm_app` (see [gesture control](../../../docs/gesture-control.md)) |
 | `marker_id` / `marker_size` | `26` / `0.15` | ArUco marker id and side in metres |
 | `marker_ids` | empty | several markers, e.g. `26,31,32,33`: starts `aruco_ros marker_publisher` + `aruco_markers_tf` instead of `aruco_single`, one TF `aruco_marker_<id>` per id (`marker_id` is also published as `aruco_marker`) |
 | `aruco_image_topic` / `aruco_camera_info_topic` | `/camera/camera/color/image_raw` / `.../camera_info` | camera topics for `aruco_ros` |
+
+Language, voice and gesture control are separate: any package can command this stack through the
+skills declared in `generic_arm_interfaces`, e.g. `ros2 launch llm_app llm_app.launch.py`.
 
 The launch also publishes the hand-eye calibration
 `calibration_results/hand_eye_transform_<robot>.yaml` as a static TF; **if that file is missing
