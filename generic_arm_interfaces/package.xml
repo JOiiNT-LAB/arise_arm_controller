@@ -1,0 +1,207 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>generic_arm_interfaces</name>
+  <version>0.0.0</version>
+  <description>Robot-agnostic service definitions (gripper command, pose saving) shared by generic_arm_controller and llm_app across all supported arms (UR, Franka, ...).</description>
+  <maintainer email="leop94@live.com">arise</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <buildtool_depend>rosidl_default_generators</buildtool_depend>
+
+  <depend>builtin_interfaces</depend>
+  <depend>std_msgs</depend>
+
+  <exec_depend>rosidl_default_runtime</exec_depend>
+
+  <test_depend>ament_lint_auto</test_depend>
+  <test_depend>ament_lint_common</test_depend>
+
+  <member_of_group>rosidl_interface_packages</member_of_group>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+    <!-- ROS4HRI skill definitions, read by llm_app; values, range, pattern, required_if, only_if,
+         fallback, field, confirm, timeout_s and examples are extensions of its schema -->
+    <skill content-type="yaml">
+      id: gripper
+      version: 1.0.0
+      description: >-
+        Move the gripper (the hand) IMMEDIATELY: open it, close it or bring it to a partial opening.
+        Not for requests that say "save" or "record".
+      interface: service
+      default_interface_path: /gripper/command
+      datatype: generic_arm_interfaces/srv/GripperCommand
+      functional_domains: [manipulation]
+      parameters:
+        in:
+          - name: command
+            type: string
+            required: true
+            values: [open, close, move]
+            description: '"move" for a partial opening, even if the request says open or close.'
+          - name: position
+            type: float
+            range: [0.0, 1.0]
+            required_if: {command: move}
+            description: Only with "move". 0.0 is closed, 1.0 is open.
+      confirm: true
+      timeout_s: 10.0
+      examples:
+        - '"open the hand" -> {"intent": "gripper", "command": "open"}'
+        - '"release the object", "lascia andare il pezzo" -> {"intent": "gripper", "command": "open"}'
+        - '"grab the object", "prendi il pezzo" -> {"intent": "gripper", "command": "close"}'
+        - '"porta la pinza a metà" -> {"intent": "gripper", "command": "move", "position": 0.5}'
+    </skill>
+    <skill content-type="yaml">
+      id: save_pose
+      version: 1.0.0
+      description: >-
+        Save, record or remember where the ARM is now (position, pose, point, spot) in the sequence.
+        Not for gripper actions.
+      interface: service
+      default_interface_path: /save_pose
+      datatype: generic_arm_interfaces/srv/SavePose
+      functional_domains: [manipulation]
+      parameters:
+        in:
+          - name: save_mode
+            type: int
+            required: true
+            values: [0, 1]
+            description: >-
+              0 = relative to the robot base, when no marker or object is mentioned. 1 = relative to
+              the marker, ONLY if the user explicitly mentions the marker or an object.
+          - name: reference_frame
+            type: string
+            pattern: 'aruco_marker(_[0-9]+)?'
+            required_if: {save_mode: 1}
+            only_if: {save_mode: 1}
+            description: >-
+              Only with save_mode 1: exactly "aruco_marker", or "aruco_marker_N" when the user names
+              the marker number N.
+          - name: task_name
+            type: string
+            pattern: '[a-z0-9_]{1,40}'
+            fallback: voice_saved_pose
+            description: Short snake_case name in English, e.g. "save_home" or "approach_marker".
+      confirm: false
+      timeout_s: 10.0
+      examples:
+        - '"save current position" -> {"intent": "save_pose", "save_mode": 0}'
+        - '"remember this point", "ricorda questo punto" -> {"intent": "save_pose", "save_mode": 0}'
+        - '"save this as home" -> {"intent": "save_pose", "save_mode": 0, "task_name": "save_home"}'
+        - '"save position with respect to the marker", "store this above the object" -> {"intent": "save_pose", "save_mode": 1, "reference_frame": "aruco_marker"}'
+        - '"salva la posa rispetto al marker 31" -> {"intent": "save_pose", "save_mode": 1, "reference_frame": "aruco_marker_31"}'
+        - '"save pose relative to the camera" -> {"intent": "none", "message": "Saving relative to the camera is not supported: save relative to the robot base or to the marker."}'
+    </skill>
+    <skill content-type="yaml">
+      id: execute_tasks
+      version: 1.0.0
+      description: Run the saved sequence. The arm moves.
+      interface: service
+      default_interface_path: /execute_saved_tasks
+      datatype: std_srvs/srv/Trigger
+      functional_domains: [manipulation]
+      confirm: true
+      timeout_s: 600.0  # up to 20 s per move and 10 s per gripper step, plus pauses
+      examples:
+        - '"run the saved tasks", "esegui la sequenza" -> {"intent": "execute_tasks"}'
+    </skill>
+    <skill content-type="yaml">
+      id: clear_poses
+      version: 1.0.0
+      description: Delete ALL the saved poses and empty the sequence.
+      interface: service
+      default_interface_path: /clear_saved_poses
+      datatype: std_srvs/srv/Trigger
+      functional_domains: [manipulation]
+      confirm: true
+      timeout_s: 10.0
+      examples:
+        - '"delete the sequence", "cancella tutte le pose" -> {"intent": "clear_poses"}'
+    </skill>
+    <skill content-type="yaml">
+      id: relock_marker
+      version: 1.0.0
+      description: >-
+        LOOK AT THE MARKER AGAIN and update where it is, typically because the object was MOVED. It
+        does not save a pose and does not move the arm.
+      interface: service
+      default_interface_path: /relock_marker
+      datatype: std_srvs/srv/Trigger
+      functional_domains: [manipulation]
+      confirm: false
+      timeout_s: 10.0
+      examples:
+        - '"look at the marker again", "the object moved, update the marker" -> {"intent": "relock_marker"}'
+        - '"riaggancia il marker" -> {"intent": "relock_marker"}'
+    </skill>
+    <skill content-type="yaml">
+      id: save_gripper
+      version: 1.0.0
+      description: >-
+        SAVE or RECORD a gripper (hand) action in the sequence, without moving the gripper now. Only
+        for requests that say to save, record or remember the gripper open, closed or at an opening.
+      interface: service
+      default_interface_path: /save_gripper_action
+      datatype: generic_arm_interfaces/srv/GripperCommand
+      functional_domains: [manipulation]
+      parameters:
+        in:
+          - name: command
+            type: string
+            required: true
+            values: [open, close, move]
+            description: '"move" for a partial opening.'
+          - name: position
+            type: float
+            range: [0.0, 1.0]
+            required_if: {command: move}
+            description: Only with "move". 0.0 is closed, 1.0 is open.
+      confirm: false
+      timeout_s: 10.0
+      examples:
+        - '"save open", "registra la mano aperta" -> {"intent": "save_gripper", "command": "open"}'
+        - '"record closed", "salva la pinza chiusa" -> {"intent": "save_gripper", "command": "close"}'
+        - '"save gripper at 50 percent" -> {"intent": "save_gripper", "command": "move", "position": 0.5}'
+    </skill>
+    <skill content-type="yaml">
+      id: teach_mode
+      version: 1.0.0
+      description: >-
+        Switch hand-guiding (teach mode) ON or OFF, so the arm can be moved by hand.
+      interface: service
+      default_interface_path: /set_teach_mode
+      datatype: std_srvs/srv/SetBool
+      functional_domains: [manipulation]
+      parameters:
+        in:
+          - name: enable
+            field: data
+            type: bool
+            required: true
+            description: true to turn it on, false to turn it off.
+      confirm: true
+      timeout_s: 10.0
+      examples:
+        - '"I want to guide the arm by hand", "attiva la guida manuale" -> {"intent": "teach_mode", "enable": true}'
+        - '"teach mode off", "basta guida a mano" -> {"intent": "teach_mode", "enable": false}'
+        - '"teach mode" -> {"intent": "none", "message": "Say whether to turn teach mode on or off."}'
+    </skill>
+    <skill content-type="yaml">
+      id: stop
+      version: 1.0.0
+      description: STOP what the robot is doing now.
+      interface: service
+      default_interface_path: /stop_sequence
+      datatype: std_srvs/srv/Trigger
+      functional_domains: [manipulation]
+      confirm: false
+      timeout_s: 10.0
+      examples:
+        - '"abort", "interrompi la sequenza" -> {"intent": "stop"}'
+    </skill>
+  </export>
+</package>
