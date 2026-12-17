@@ -10,3 +10,4 @@ First tagged release.
   the arguments `enable_llm` and `enable_gestures` are gone.
 - The sequence file can be moved with `ARM_POSES_FILE`.
 - `generic_arm_controller.repos` lists the packages to build from source.
+- Checked in Gazebo (FR3): teach, replay, stop during a motion and replay again.

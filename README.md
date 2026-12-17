@@ -106,7 +106,7 @@ the robot model, as in the FR3 simulation).
 
 | Profile | Robot | Gripper | State |
 |---|---|---|---|
-| `fr3` | Franka FR3 in Gazebo | Franka Hand | teach and replay tested, 2026-12-17 |
+| `fr3` | Franka FR3 in Gazebo | Franka Hand | teach, replay and stop tested, 2026-12-17 |
 | `fr3_real` | real Franka FR3 | Franka Hand | in use; needs `franka_description_panda_legacy`, from the workspace |
 | `ur10e` | UR10e, Gazebo or real | Robotiq | see [real hardware](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/main/docs/real-hardware.md#ur10e) |
 
