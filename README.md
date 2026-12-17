@@ -21,7 +21,12 @@ per-robot code.
 This package is developed inside the
 [`ros2_arise_vulcanexus`](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus) workspace. Links
 starting with `../../../` point to that workspace's documentation (installation, simulation,
-real hardware); this README covers the package itself.
+real hardware); this README covers this repository, which holds two ROS 2 packages:
+
+| Package | Content |
+|---|---|
+| [`generic_arm_controller`](./generic_arm_controller) | the nodes, robot profiles and launch file described here |
+| [`generic_arm_interfaces`](./generic_arm_interfaces/README.md) | the services and the robot skills (ROS4HRI) they offer: all a client needs to build |
 
 - [Quick start](#quick-start)
 - [Interface](#interface)
@@ -66,8 +71,7 @@ the robot model, as in the FR3 simulation).
 
 ### Dependencies
 
-- [`generic_arm_interfaces`](https://github.com/JOiiNT-LAB/generic_arm_interfaces) (the
-  `SavePose`/`GripperCommand` services). Outside the workspace: `vcs import < generic_arm_controller.repos`.
+- [`generic_arm_interfaces`](./generic_arm_interfaces/README.md), in this repository.
 - **pip `pin`** (Pinocchio for NumPy 2.x), installed by the workspace Dockerfile. robotpkg's
   Pinocchio in `/opt/openrobots` must not be on `PYTHONPATH`/`LD_LIBRARY_PATH` at runtime,
   or `import pinocchio` crashes ([why](../../../docs/installation.md#full-build-first-time-or-after-touching-c-packages)).
@@ -299,6 +303,8 @@ Step-by-step manual version: [validation tutorial](../../../docs/validation-tuto
 
 ## Package structure and tests
 
+Inside `generic_arm_controller/`:
+
 ```
 generic_arm_controller/
 ├── launch/robot_vision_ik_traj_setup.launch.py
@@ -321,9 +327,9 @@ generic_arm_controller/
 ```
 
 Per-directory contracts (Interface, Invariants, Side Effects):
-[`generic_arm_controller/`](./generic_arm_controller/README.md),
-[`generic_arm_controller/hand_eye/`](./generic_arm_controller/hand_eye/README.md),
-[`launch/`](./launch/README.md).
+[`generic_arm_controller/`](./generic_arm_controller/generic_arm_controller/README.md),
+[`generic_arm_controller/hand_eye/`](./generic_arm_controller/generic_arm_controller/hand_eye/README.md),
+[`launch/`](./generic_arm_controller/launch/README.md).
 
 ## Package contract
 
@@ -331,7 +337,7 @@ Per-directory contracts (Interface, Invariants, Side Effects):
   marker-relative poses use one locked marker estimate per sequence; a save never overwrites a
   saved-sequence file that is not a JSON list (`/clear_saved_poses` backs it up and writes `[]`);
   `/gripper/command` is refused while a sequence
-  runs. Details and sources: [`generic_arm_controller/README.md`](./generic_arm_controller/README.md).
+  runs. Details and sources: [`generic_arm_controller/README.md`](./generic_arm_controller/generic_arm_controller/README.md).
 - **Side effects**: writes `~/ros2_ws/src/task_result/robot_poses_ws.json` and its backups,
   `/tmp/<robot_type>_pinocchio_final_<pid>.urdf`, hand-eye files under `calibration_results/`,
   and publishes static TF (`*_locked_teach`, `*_locked_run`).

@@ -1,3 +1,4 @@
 # Python bytecode (generated)
 __pycache__/
 *.pyc
+.vscode/

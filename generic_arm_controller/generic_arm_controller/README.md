@@ -5,7 +5,7 @@ Nodes, pure-logic modules and command-line tools of the robot-agnostic arm contr
 take everything robot-specific from parameters (the profile `config/robots/<robot>.yaml`).
 Pure modules (`ik_safety`, `pose_store`, `sequence`, `teach_mode`, `marker_lock` averaging)
 are kept apart from the ROS nodes so they can be unit tested without a robot. The user-facing
-guide is the [package README](../README.md); hand-eye maths lives in
+guide is the [repository README](../../README.md); hand-eye maths lives in
 [`hand_eye/`](./hand_eye/README.md).
 
 ## Interface
