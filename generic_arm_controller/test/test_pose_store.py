@@ -1,5 +1,6 @@
 """Tests for the saved sequence file helpers (no ROS needed)."""
 
+import importlib
 import json
 import os
 
@@ -13,6 +14,22 @@ GRIP = {'task_type': 'gripper', 'command': 'close'}
 @pytest.fixture
 def path(tmp_path):
     return str(tmp_path / 'task_result' / 'robot_poses_ws.json')
+
+
+@pytest.mark.parametrize('value, expected', [
+    (None, '~/ros2_ws/src/task_result/robot_poses_ws.json'),
+    ('', '~/ros2_ws/src/task_result/robot_poses_ws.json'),
+    ('~/cell/poses.json', '~/cell/poses.json'),
+])
+def test_the_file_can_be_moved_with_an_environment_variable(monkeypatch, value, expected):
+    monkeypatch.delenv('ARM_POSES_FILE', raising=False)
+    if value is not None:
+        monkeypatch.setenv('ARM_POSES_FILE', value)
+    try:
+        assert importlib.reload(pose_store).DEFAULT_PATH == os.path.expanduser(expected)
+    finally:
+        monkeypatch.undo()
+        importlib.reload(pose_store)
 
 
 def test_missing_or_empty_file_is_an_empty_sequence(path):

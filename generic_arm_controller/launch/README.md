@@ -23,7 +23,7 @@ real-hardware driver).
 
 ## Side Effects
 - Spawns the processes above; reads the profile and calibration YAML at launch.
-- Only the saving node writes the poses JSON under `~/ros2_ws/src/task_result/` (see the package contract); IK and FK write `/tmp/<robot_type>_pinocchio_final_<pid>.urdf`.
+- Only the saving node writes the poses JSON, by default under `~/ros2_ws/src/task_result/` (see the package contract); IK and FK write `/tmp/<robot_type>_pinocchio_final_<pid>.urdf`.
 
 ## Verification
 - Run: `ros2 launch generic_arm_controller robot_vision_ik_traj_setup.launch.py robot:=fr3_real` (needs the robot driver; not run here)

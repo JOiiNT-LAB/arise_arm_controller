@@ -18,10 +18,8 @@ sequences (relative to the robot base or to an ArUco marker), and hand-eye calib
 Everything robot-specific lives in one YAML **profile** per robot; the nodes have no
 per-robot code.
 
-This package is developed inside the
-[`ros2_arise_vulcanexus`](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus) workspace. Links
-starting with `../../../` point to that workspace's documentation (installation, simulation,
-real hardware); this README covers this repository, which holds two ROS 2 packages:
+It is developed inside the [`ros2_arise_vulcanexus`](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus)
+workspace, which adds the simulation and the container, but it does not need it. This repository holds two ROS 2 packages:
 
 | Package | Content |
 |---|---|
@@ -29,6 +27,7 @@ real hardware); this README covers this repository, which holds two ROS 2 packag
 | [`generic_arm_interfaces`](./generic_arm_interfaces/README.md) | the services and the robot skills (ROS4HRI) they offer: all a client needs to build |
 
 - [Quick start](#quick-start)
+- [Supported robots and known limits](#supported-robots-and-known-limits)
 - [Interface](#interface)
 - [Robot profile reference](#robot-profile-reference)
 - [Motion and IK safety](#motion-and-ik-safety)
@@ -41,13 +40,36 @@ real hardware); this README covers this repository, which holds two ROS 2 packag
 
 ## Quick start
 
+Needs ROS 2 Humble (tested on Vulcanexus Humble) and `pip install pin`.
+
+```bash
+cd ~/ros2_ws/src
+git clone https://github.com/JOiiNT-LAB/generic_arm_controller.git
+vcs import < generic_arm_controller/generic_arm_controller.repos
+cd ..
+rosdep install --from-paths src --ignore-src -r -y
+colcon build --packages-up-to generic_arm_controller franka_description ur_description
+source install/setup.bash
+ros2 launch generic_arm_controller robot_vision_ik_traj_setup.launch.py robot:=ur10e
+```
+
+Without a robot the nodes start and offer their services, but nothing moves: they need a
+`joint_trajectory_controller`, from the robot's driver or from a simulator. To see an arm move without hardware, use the
+[Gazebo demo](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/main/docs/demo-pick-sim.md) of the workspace.
+
+The taught sequence is saved in `~/ros2_ws/src/task_result/robot_poses_ws.json`. To keep it elsewhere, set
+`ARM_POSES_FILE=/path/to/poses.json` **in every terminal** that runs this package, the launch and the tools alike
+(e.g. in `~/.bashrc`): they must all use the same file.
+
+### Launch
+
 `launch/robot_vision_ik_traj_setup.launch.py` is the only launch file. It starts the control
 stack for the profile `config/robots/<robot>.yaml`:
 
 - **Simulation**: don't call it directly; `arm_gz_bringup/bringup.launch.py robot:=<robot>` starts
-  Gazebo and includes it ([launch options](../../../docs/robots-and-simulation.md)).
+  Gazebo and includes it ([launch options](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/main/docs/robots-and-simulation.md)).
 - **Real hardware**: start the robot driver, then this launch file directly
-  ([real hardware](../../../docs/real-hardware.md)):
+  ([real hardware](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/main/docs/real-hardware.md)):
   ```bash
   ros2 launch generic_arm_controller robot_vision_ik_traj_setup.launch.py robot:=fr3_real enable_realsense:=true
   ```
@@ -71,12 +93,30 @@ the robot model, as in the FR3 simulation).
 
 ### Dependencies
 
+- The packages in [`generic_arm_controller.repos`](generic_arm_controller.repos): `aruco_ros` and the robot models of the
+  `fr3` and `ur10e` profiles.
 - [`generic_arm_interfaces`](./generic_arm_interfaces/README.md), in this repository.
 - **pip `pin`** (Pinocchio for NumPy 2.x), installed by the workspace Dockerfile. robotpkg's
   Pinocchio in `/opt/openrobots` must not be on `PYTHONPATH`/`LD_LIBRARY_PATH` at runtime,
-  or `import pinocchio` crashes ([why](../../../docs/installation.md#full-build-first-time-or-after-touching-c-packages)).
-- `aruco_ros`; optional `realsense2_camera`, `qb_softhand_industry_driver`, `franka_msgs`
+  or `import pinocchio` crashes ([why](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/main/docs/installation.md#full-build-first-time-or-after-touching-c-packages)).
+- Optional: `realsense2_camera`, `qb_softhand_industry_driver`, `franka_msgs`
   (native Franka Hand actions).
+
+## Supported robots and known limits
+
+| Profile | Robot | Gripper | State |
+|---|---|---|---|
+| `fr3` | Franka FR3 in Gazebo | Franka Hand | teach and replay tested, 2026-12-17 |
+| `fr3_real` | real Franka FR3 | Franka Hand | in use; needs `franka_description_panda_legacy`, from the workspace |
+| `ur10e` | UR10e, Gazebo or real | Robotiq | see [real hardware](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/main/docs/real-hardware.md#ur10e) |
+
+Another arm needs a profile, not code: [adding a new robot](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/main/docs/robots-and-simulation.md#adding-a-new-robot).
+
+- **`/stop_sequence` is not a safety function.** It cancels the trajectory, not a gripper step already running. Keep the
+  hardware emergency stop within reach.
+- **No collision check**: the IK limits speed and joint travel only. The operator checks the path.
+- One sequence at a time, in one file; a single step cannot be deleted from a service.
+- On the real FR3 the gripper reports that it closed, not that it holds something.
 
 ## Interface
 
@@ -86,7 +126,7 @@ the robot model, as in the FR3 simulation).
 | `fk_node` | `/joint_states` | `/fk_pose` (PoseStamped, end effector in `base_frame`) | — |
 | `gripper_node` | `/joint_states` (Robotiq feedback), `/sequence_running` | gripper-specific commands, see [Grippers](#grippers) | servers `/gripper/command` (`GripperCommand`, refused while a sequence runs), `/gripper/sequence_command` (the executor's steps) |
 | `task_saving_node_complete` | TF | static TF `aruco_marker_locked_teach` | servers `/save_pose` (`SavePose`), `/save_gripper_action` (`GripperCommand`), `/clear_saved_poses`, `/relock_marker` (`Trigger`) |
-| `task_executor_node_complete` | `/ik_action_result`, `/ik_action_result_reason`, TF | `/target_cartesian_pose`, static TF `aruco_marker_locked_run`, `/teach_mode` (Bool, latched), `/sequence_running` (Bool, latched) | servers `/execute_saved_tasks` (`Trigger`), `/set_teach_mode` (`SetBool`); clients `/gripper/sequence_command`, `<controller_manager>/list_controllers`, `/switch_controller` |
+| `task_executor_node_complete` | `/ik_action_result`, `/ik_action_result_reason`, TF | `/target_cartesian_pose`, static TF `aruco_marker_locked_run`, `/teach_mode` (Bool, latched), `/sequence_running` (Bool, latched) | servers `/execute_saved_tasks`, `/stop_sequence` (`Trigger`), `/set_teach_mode` (`SetBool`); clients `/gripper/sequence_command`, `<controller_manager>/list_controllers`, `/switch_controller` |
 | `aruco_single` (`aruco_ros`) | `aruco_image_topic`, `aruco_camera_info_topic` | TF `camera_color_optical_frame` → `aruco_marker`, `/aruco_single/pose` | — |
 | `aruco_markers_tf` (only with `marker_ids`) | `/aruco_markers/markers` (`aruco_msgs/MarkerArray`) | TF `camera_color_optical_frame` → `aruco_marker_<id>` | — |
 
@@ -139,7 +179,7 @@ Current profiles:
 
 To add a robot, copy the closest profile and check the frames against the live TF
 (`ros2 run tf2_ros tf2_echo <base_frame> <end_effector_frame>`); see
-[adding a new robot](../../../docs/robots-and-simulation.md#adding-a-new-robot).
+[adding a new robot](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/main/docs/robots-and-simulation.md#adding-a-new-robot).
 
 ## Motion and IK safety
 
@@ -189,7 +229,7 @@ information. (Until October 2026 the marker mode was `2`; a request with `2` now
 that says so. Saved sequences are unaffected: they store the frame, not the mode number.)
 
 The sequence (poses and gripper actions, in order) is stored in
-`~/ros2_ws/src/task_result/robot_poses_ws.json`. The saving node reads it again at every save
+`~/ros2_ws/src/task_result/robot_poses_ws.json` (or `ARM_POSES_FILE`). The saving node reads it again at every save
 and clear (`pose_store.py`), so the file can be edited by hand while the stack runs. A file
 that isn't a JSON list is never overwritten by a save: the save fails and says so.
 `/clear_saved_poses` backs up whatever is in the file to `backup_poses_<timestamp>.json` and
@@ -277,7 +317,7 @@ ros2 service call /qb_softhand_industry_communication_handler/set_command qb_sof
 Tools to check and install a hand-eye calibration solved by
 [`handeye_ros2`](https://github.com/JOiiNT-LAB/handeye_ros2). Pure logic in `hand_eye/`
 (`calibration_io.py`, `evaluate.py`), tested in `test/test_hand_eye.py`. The full workflow is in
-[hand-eye calibration](../../../docs/hand-eye-calibration.md).
+[hand-eye calibration](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/main/docs/hand-eye-calibration.md).
 
 | Tool | Does | Main options |
 |---|---|---|
@@ -299,7 +339,7 @@ ros2 run generic_arm_controller validate_pipeline                      # UR10e d
 ros2 run generic_arm_controller validate_pipeline --base-frame fr3_link0 --pose1 0.3,0.0,0.5 --pose2 0.3,0.0,0.3
 ```
 
-Step-by-step manual version: [validation tutorial](../../../docs/validation-tutorial.md).
+Step-by-step manual version: [validation tutorial](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/main/docs/validation-tutorial.md).
 
 ## Package structure and tests
 
@@ -338,7 +378,7 @@ Per-directory contracts (Interface, Invariants, Side Effects):
   saved-sequence file that is not a JSON list (`/clear_saved_poses` backs it up and writes `[]`);
   `/gripper/command` is refused while a sequence
   runs. Details and sources: [`generic_arm_controller/README.md`](./generic_arm_controller/generic_arm_controller/README.md).
-- **Side effects**: writes `~/ros2_ws/src/task_result/robot_poses_ws.json` and its backups,
+- **Side effects**: writes the sequence file (`ARM_POSES_FILE`, default `~/ros2_ws/src/task_result/robot_poses_ws.json`) and its backups,
   `/tmp/<robot_type>_pinocchio_final_<pid>.urdf`, hand-eye files under `calibration_results/`,
   and publishes static TF (`*_locked_teach`, `*_locked_run`).
 - `setup.py` installs `launch/`, `config/`, `calibration_results/` and the console scripts listed in
@@ -361,11 +401,11 @@ python3 -m pytest test/test_ik_safety.py test/test_hand_eye.py test/test_teach_m
 | Marker-relative save/replay fails | marker in view, > 0.20 m from the camera, right `marker_id`/`marker_size`; `ros2 topic echo /aruco_single/pose` |
 | Gripper fails | profile's `default_gripper_type`; real FR3: homing; SoftHand: `enable_qb:=true` and `activate_motors` |
 
-More: [workspace troubleshooting](../../../docs/troubleshooting.md).
+More: [workspace troubleshooting](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/main/docs/troubleshooting.md).
 
 ## License
 
-Apache-2.0. Maintained by JOiiNT-LAB.
+[Apache-2.0](LICENSE), copyright 2026 Intellimech. Maintainer: Leandro Pitturelli. Changes: [CHANGELOG.md](CHANGELOG.md).
 
 ---
 

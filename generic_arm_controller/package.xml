@@ -2,7 +2,7 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>generic_arm_controller</name>
-  <version>0.0.0</version>
+  <version>0.1.0</version>
   <description>Generic ROS2 package for controlling and manipulating robotic arms (UR, Franka, KUKA, etc.), including FK, IK, object grasping, and trajectory planning.</description>
   <maintainer email="leop94@live.com">arise</maintainer>
   <license>Apache-2.0</license>
@@ -16,6 +16,8 @@
   <depend>generic_arm_interfaces</depend>
   <depend>tf2_ros</depend>
   <exec_depend>aruco_msgs</exec_depend>
+  <exec_depend>aruco_ros</exec_depend>
+  <exec_depend>xacro</exec_depend>
   <depend>tf2_geometry_msgs</depend>
   <depend>controller_manager_msgs</depend>
   <depend>control_msgs</depend>

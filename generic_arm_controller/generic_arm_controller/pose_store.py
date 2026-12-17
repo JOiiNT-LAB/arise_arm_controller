@@ -12,8 +12,10 @@ import os
 import tempfile
 
 # The one sequence file: written by task_saving_node_complete, replayed by
-# task_executor_node_complete, checked by check_saved_deltas.
-DEFAULT_PATH = os.path.expanduser('~/ros2_ws/src/task_result/robot_poses_ws.json')
+# task_executor_node_complete, checked by check_saved_deltas and validate_pipeline. An environment
+# variable and not a node parameter: all of them must agree on the file.
+DEFAULT_PATH = os.path.abspath(os.path.expanduser(
+    os.environ.get('ARM_POSES_FILE') or '~/ros2_ws/src/task_result/robot_poses_ws.json'))
 
 
 def load(path):

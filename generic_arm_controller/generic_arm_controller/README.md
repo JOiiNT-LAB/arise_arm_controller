@@ -48,7 +48,7 @@ Pure / helper modules:
 - Pure modules must stay free of ROS imports: `ik_safety`, `pose_store`, `sequence`, `teach_mode`, `hand_eye/*`.
 
 ## Side Effects
-- Disk: `pose_store.write` replaces `~/ros2_ws/src/task_result/robot_poses_ws.json` atomically (temp file + `os.replace`); `clear_saved_poses` copies a non-empty file to `backup_poses_<timestamp>.json` in the same directory first [pose_store.py:write, task_saving_node_complete.py:clear_poses_callback].
+- Disk: `pose_store.write` replaces the sequence file (`ARM_POSES_FILE`, default `~/ros2_ws/src/task_result/robot_poses_ws.json`) atomically (temp file + `os.replace`); `clear_saved_poses` copies a non-empty file to `backup_poses_<timestamp>.json` in the same directory first [pose_store.py:write, task_saving_node_complete.py:clear_poses_callback].
 - Disk: `/tmp/<robot_type>_pinocchio_final_<pid>.urdf` written by `urdf_loader.build_pinocchio_urdf`, which runs `ros2 run xacro xacro` as a subprocess [urdf_loader.py].
 - Disk (tools): `capture_hand_eye` writes `<ws>/calibration_results/captures/<robot>_<UTC>.json`; `install_hand_eye` backs up and rewrites `calibration_results/hand_eye_transform_<robot>.yaml`, refusing changes above `MAX_DELTA_MM` (100) / `MAX_DELTA_DEG` (20) without `--force`.
 - TF: static `<marker>_locked_teach` and `<marker>_locked_run`; dynamic `aruco_marker_<id>`.

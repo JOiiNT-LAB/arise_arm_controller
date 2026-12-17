@@ -1,0 +1,13 @@
+repositories:
+  aruco_ros:
+    type: git
+    url: https://github.com/LeoPits/aruco_ros.git
+    version: c62b3490213baad009f0a4429773ac581197ff17
+  franka_description:
+    type: git
+    url: https://github.com/frankarobotics/franka_description.git
+    version: 2c4610f4df7e736b44882483598856819cd6b6f6
+  ur_description:
+    type: git
+    url: https://github.com/UniversalRobots/Universal_Robots_ROS2_Description.git
+    version: 54753f782a2a6f8f57e75bfb1aaa3c2e81a8b8e1
