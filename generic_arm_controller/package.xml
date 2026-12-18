@@ -46,5 +46,6 @@
     <implements type="skill" package="generic_arm_interfaces" id="save_gripper" />
     <implements type="skill" package="generic_arm_interfaces" id="teach_mode" />
     <implements type="skill" package="generic_arm_interfaces" id="stop" />
+    <implements type="skill" package="generic_arm_interfaces" id="pick_object" />
   </export>
 </package>

@@ -68,6 +68,21 @@
     # arm_gz_bringup/launch/fr3.launch.py spawns (the standard action name is gripper_cmd).
     franka_hand_gripper_action: "/franka_gripper/gripper_cmd"
 
+    # ----- Pick (/pick_object) -----
+    # From end_effector_frame to the point between the fingertips (fr3_hand_tcp). 0 or absent:
+    # picking is refused.
+    pick_tcp_offset_m: 0.1034
+    # end_effector_frame in base_frame with the hand down and the fingers closing along y (x y z w)
+    pick_orientation: [0.9238795, -0.3826834, 0.0, 0.0]
+    pick_max_width_m: 0.07   # the hand opens 0.08
+    # Where the top of an object may be, in base_frame: x min max, y min max, z min max [m]
+    pick_workspace: [0.30, 0.65, -0.35, 0.35, 0.02, 0.45]
+    pick_finger_joint: "fr3_finger_joint1"
+    # Check from the finger opening that the hand is empty before and holds the object after.
+    # Off in Gazebo: the fingers pass through objects (no finger collisions), sim_grasp attaches
+    # the cube instead, so the fingers always close to 0 and the check would always fail.
+    pick_check_grip: false
+
     # ----- Marker / visione (aggancio one-shot) -----
     # La posa del marker rispetto alla base viene misurata UNA VOLTA e poi
     # riusata per tutti i waypoint: il marker puo' uscire dall'inquadratura

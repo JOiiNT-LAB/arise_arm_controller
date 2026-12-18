@@ -1,6 +1,7 @@
-int8 save_mode          # 0 = relative to the robot base, 1 = relative to the ArUco marker
+int8 save_mode          # 0 = relative to the robot base, 1 = relative to an ArUco marker or an object
 string task_name
-string reference_frame  # marker frame for save_mode 1 (empty = "aruco_marker"); ignored for 0
+string reference_frame  # for save_mode 1: "aruco_marker" (also if empty), "aruco_marker_<id>" or an object
+                        # without a marker, "object_<description>" (object_red_cube); ignored for 0
 ---
 bool success
 string message

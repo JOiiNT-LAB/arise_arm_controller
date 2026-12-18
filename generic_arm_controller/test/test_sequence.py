@@ -142,3 +142,21 @@ def test_should_stop_ends_sequence_before_next_step():
     ok, msg = sequence.run(entries, step, FakeLogger(), sleep=lambda s: None,
                            should_stop=lambda: stop['v'])
     assert not ok and msg == sequence.STOPPED and len(calls) == 1
+
+
+def test_on_step_reports_each_started_step_up_to_the_failure():
+    started = []
+    sequence.run([MOVE, CLOSE, MOVE], lambda t, e: (t == 'move', 'boom'), FakeLogger(),
+                 sleep=lambda s: None, on_step=started.append)
+    assert started == [0, 1]   # step 1 (the gripper) fails: step 2 never starts
+
+
+@pytest.mark.parametrize('entry, summary', [
+    (CLOSE, 'close gripper'),
+    ({'task_type': 'gripper', 'command': 'move', 'position': 0.5}, 'gripper to 50%'),
+    (MOVE, 'move approach (base)'),
+    (dict(MOVE, source_frame='object_red_cube'), 'move approach (red cube)'),
+    ({'task_type': 'move', 'type': 'relative', 'source_frame': 'aruco_marker'}, 'move (marker)'),
+])
+def test_step_summary(entry, summary):
+    assert sequence.step_summary(entry) == summary

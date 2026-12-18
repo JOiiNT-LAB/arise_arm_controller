@@ -1,4 +1,5 @@
 import rclpy
+from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 import os
 import datetime
@@ -15,7 +16,9 @@ from generic_arm_interfaces.srv import SavePose
 from generic_arm_interfaces.srv import GripperCommand as GripperSrv
 from std_srvs.srv import Trigger
 
-from generic_arm_controller.marker_lock import MARKER_FRAME, MarkerLocker, is_marker_frame
+from generic_arm_controller.marker_lock import (
+    MARKER_FRAME, MarkerLocker, is_marker_frame, is_object_frame)
+from generic_arm_controller.object_client import ObjectClient
 from generic_arm_controller import pose_store
 
 
@@ -126,6 +129,7 @@ class PoseSaverNode(Node):
             min_distance_m=self.marker_min_reliable_distance_m,
             max_age_s=self.marker_max_tf_age_s,
             samples=self.marker_lock_samples,
+            locate_object=ObjectClient(self),
         )
         # Il timer si limita ad agganciare il marker la PRIMA volta che lo vede:
         # una volta agganciato non fa piu' nulla (niente ri-pubblicazioni
@@ -202,7 +206,8 @@ class PoseSaverNode(Node):
         quindi un relock fallito lascia intatto quello buono di prima."""
         messages = []
         all_ok = True
-        for frame in sorted({MARKER_FRAME, *self._locker.locked_frames()}):
+        # Only what is in use: with objects alone, a marker that is not there is no failure.
+        for frame in sorted(self._locker.locked_frames()) or [MARKER_FRAME]:
             had_lock = self._locker.is_locked(frame)
             ok, msg = self._try_lock(frame)
             if not ok and had_lock:
@@ -271,7 +276,7 @@ class PoseSaverNode(Node):
         source_frame = ""
         pose_type = ""
 
-        # Two modes: 0 = robot base, 1 = marker. There is no camera-relative mode: the
+        # Two modes: 0 = robot base, 1 = marker or object. There is no camera-relative mode: the
         # camera is mounted on the arm, so the end effector is always at the same offset
         # from it and such a pose would replay to wherever the arm already is.
         if request.save_mode == 0:
@@ -286,14 +291,15 @@ class PoseSaverNode(Node):
                 response.success = False
                 response.message = (
                     f"ERROR: save_mode=1 needs a marker frame ('{MARKER_FRAME}' or "
-                    f"'{MARKER_FRAME}_<id>'), got '{source_frame}'.")
+                    f"'{MARKER_FRAME}_<id>') or an object ('object_<description>', e.g. "
+                    f"'object_red_cube'), got '{source_frame}'.")
                 self.get_logger().error(response.message)
                 return response
         else:
             response.success = False
             response.message = (
                 f"ERROR: invalid save_mode={request.save_mode}. "
-                "Use 0 (robot base) or 1 (ArUco marker)."
+                "Use 0 (robot base) or 1 (ArUco marker or object)."
             )
             if request.save_mode == 2:
                 response.message += " Marker-relative saving is now save_mode=1."
@@ -317,10 +323,16 @@ class PoseSaverNode(Node):
                         response.success = False
                         response.message = (
                             f"Impossibile salvare relativo a '{source_frame}': "
-                            f"{msg}. Inquadra il marker da almeno "
-                            f"{self.marker_min_reliable_distance_m:.2f} m "
-                            f"(l'aggancio e' automatico) e riprova."
+                            f"{msg}. "
                         )
+                        if is_object_frame(source_frame):
+                            response.message += "Inquadra tutto l'oggetto e riprova."
+                        else:
+                            response.message += (
+                                f"Inquadra il marker da almeno "
+                                f"{self.marker_min_reliable_distance_m:.2f} m "
+                                f"(l'aggancio e' automatico) e riprova."
+                            )
                         self.get_logger().error(response.message)
                         return response
                     self.get_logger().info(msg)
@@ -473,8 +485,12 @@ class PoseSaverNode(Node):
 def main(args=None):
     rclpy.init(args=args)
     node = PoseSaverNode()
+    # The callbacks still run one at a time (they share the default group). The second thread
+    # receives the answer of /locate_object while /save_pose waits for it.
+    executor = MultiThreadedExecutor(num_threads=2)
+    executor.add_node(node)
     try:
-        rclpy.spin(node)
+        executor.spin()
     except KeyboardInterrupt:
         pass
     finally:

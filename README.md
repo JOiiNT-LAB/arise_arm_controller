@@ -100,7 +100,7 @@ the robot model, as in the FR3 simulation).
   Pinocchio in `/opt/openrobots` must not be on `PYTHONPATH`/`LD_LIBRARY_PATH` at runtime,
   or `import pinocchio` crashes ([why](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/main/docs/installation.md#full-build-first-time-or-after-touching-c-packages)).
 - Optional: `realsense2_camera`, `qb_softhand_industry_driver`, `franka_msgs`
-  (native Franka Hand actions).
+  (native Franka Hand actions), `arise_object_locator` (objects without a marker).
 
 ## Supported robots and known limits
 
@@ -126,7 +126,7 @@ Another arm needs a profile, not code: [adding a new robot](https://github.com/J
 | `fk_node` | `/joint_states` | `/fk_pose` (PoseStamped, end effector in `base_frame`) | — |
 | `gripper_node` | `/joint_states` (Robotiq feedback), `/sequence_running` | gripper-specific commands, see [Grippers](#grippers) | servers `/gripper/command` (`GripperCommand`, refused while a sequence runs), `/gripper/sequence_command` (the executor's steps) |
 | `task_saving_node_complete` | TF | static TF `aruco_marker_locked_teach` | servers `/save_pose` (`SavePose`), `/save_gripper_action` (`GripperCommand`), `/clear_saved_poses`, `/relock_marker` (`Trigger`) |
-| `task_executor_node_complete` | `/ik_action_result`, `/ik_action_result_reason`, TF | `/target_cartesian_pose`, static TF `aruco_marker_locked_run`, `/teach_mode` (Bool, latched), `/sequence_running` (Bool, latched) | servers `/execute_saved_tasks`, `/stop_sequence` (`Trigger`), `/set_teach_mode` (`SetBool`); clients `/gripper/sequence_command`, `<controller_manager>/list_controllers`, `/switch_controller` |
+| `task_executor_node_complete` | `/ik_action_result`, `/ik_action_result_reason`, TF | `/target_cartesian_pose`, static TF `aruco_marker_locked_run`, `/teach_mode` (Bool, latched), `/sequence_running` (Bool, latched), `/sequence_state` (`SequenceState`, latched: steps, current step, result) | servers `/execute_saved_tasks`, `/stop_sequence` (`Trigger`), `/pick_object` (`PickObject`), `/set_teach_mode` (`SetBool`); clients `/gripper/sequence_command`, `<controller_manager>/list_controllers`, `/switch_controller` |
 | `aruco_single` (`aruco_ros`) | `aruco_image_topic`, `aruco_camera_info_topic` | TF `camera_color_optical_frame` → `aruco_marker`, `/aruco_single/pose` | — |
 | `aruco_markers_tf` (only with `marker_ids`) | `/aruco_markers/markers` (`aruco_msgs/MarkerArray`) | TF `camera_color_optical_frame` → `aruco_marker_<id>` | — |
 
@@ -221,7 +221,7 @@ ros2 service call /relock_marker       std_srvs/srv/Trigger "{}"            # re
 | `save_mode` | `end_effector_frame` recorded relative to |
 |---|---|
 | 0 | `base_frame` |
-| 1 | `reference_frame`, i.e. `aruco_marker` (the frame published by `aruco_single`; empty = `aruco_marker`). `reference_frame` accepts only `aruco_marker` or `aruco_marker_<id>`; any other value is refused |
+| 1 | `reference_frame`, i.e. `aruco_marker` (the frame published by `aruco_single`; empty = `aruco_marker`). `reference_frame` accepts only `aruco_marker`, `aruco_marker_<id>` or an object without a marker, `object_<description>` (see below); any other value is refused |
 
 Any other value is refused. There is no camera-relative mode: the camera is mounted on the arm,
 so the end effector is always at the same offset from it and such a pose would carry no
@@ -260,6 +260,20 @@ reused for every waypoint of the sequence (`marker_lock.py`):
 - while replaying, every `/execute_saved_tasks` run drops the previous lock and takes a new
   one at its first marker-relative waypoint (`aruco_marker_locked_run`), since the object may
   have moved between runs.
+
+**Objects without a marker.** With `reference_frame: 'object_red_cube'` the lock asks `/locate_object`
+(`arise_object_locator`) where the "red cube" is, once per lock, instead of averaging a TF. The rest is the same: one
+measurement per sequence, `/relock_marker` if it is moved. The object must be entirely in view at the first save
+and at its first waypoint in the replay. Its angle is known only up to its symmetry (a cube: 90 deg).
+
+**Picking an object.** `/pick_object` (`PickObject`, skill `pick_object`: "prendi il cubo rosso") asks
+`/locate_object` where the object is and runs five steps as a sequence: open, 10 cm above the top face, down,
+close, lift. STOP works as in a replay and the steps show on `/sequence_state`. It refuses, with the reason: a
+robot profile without `pick_tcp_offset_m`, an object wider than `pick_max_width_m` (the hand takes it across the
+short side), too low to grasp, outside `pick_workspace`, and a name that describes nothing ("piece", "the object":
+say colour and kind; "prendi il pezzo" in the chat is the gripper closing). With `pick_check_grip: true` it also
+refuses a hand already holding something and fails when the fingers close on nothing; it is false in Gazebo, where the fingers
+pass through objects. From the chat the pick waits for "conferma" (or "sì").
 
 The spread between the averaged samples is logged as a quality index.
 `ros2 run generic_arm_controller check_saved_deltas [file]` checks that consecutive

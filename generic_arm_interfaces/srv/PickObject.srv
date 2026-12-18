@@ -1,0 +1,6 @@
+# Find an object without a marker and pick it up from above. The arm moves.
+
+string object_name      # short English description, e.g. "red cube"
+---
+bool success            # true only if the hand is holding something after the lift
+string message          # the reason, if not

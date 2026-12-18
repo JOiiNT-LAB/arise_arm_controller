@@ -24,8 +24,25 @@ def step_label(index, entry):
 STOPPED = 'Sequence stopped by request'
 
 
+def step_summary(entry):
+    """One short line for people: what the step does and relative to what."""
+    if entry.get('task_type', 'move') == 'gripper':
+        command = entry.get('command', '?')
+        if command == 'move':
+            return f"gripper to {float(entry.get('position', 0.0)) * 100:.0f}%"
+        return f'{command} gripper'
+    frame = entry.get('source_frame', '')
+    if frame.startswith('object_'):
+        reference = frame[len('object_'):].replace('_', ' ')
+    elif entry.get('type') == 'relative' or 'marker' in frame:
+        reference = 'marker'
+    else:
+        reference = 'base'
+    return f"move {entry.get('task_name', '')} ({reference})".replace('  ', ' ')
+
+
 def run(entries, run_step, logger, sleep=time.sleep, end_effector_frame=None,
-        should_stop=lambda: False):
+        should_stop=lambda: False, on_step=lambda index: None):
     """
     Run entries in order; return (success, message).
 
@@ -34,7 +51,7 @@ def run(entries, run_step, logger, sleep=time.sleep, end_effector_frame=None,
     steps were taught assuming it succeeded (e.g. closing the gripper after a move that
     never happened). logger needs info() and error() (a ROS logger does).
     should_stop() is checked before every step and after a failed one: if true the
-    sequence ends with STOPPED.
+    sequence ends with STOPPED. on_step(index) is called when a step starts.
     """
     problem = check(entries, end_effector_frame)
     if problem:
@@ -47,6 +64,7 @@ def run(entries, run_step, logger, sleep=time.sleep, end_effector_frame=None,
         if should_stop():
             logger.error(f"{STOPPED} before step {i + 1}/{total}.")
             return False, STOPPED
+        on_step(i)
         task_type = entry.get('task_type', 'move')
         label = step_label(i, entry)
         logger.info(f"--- [{i + 1}/{total}] type={task_type}  label={label} ---")

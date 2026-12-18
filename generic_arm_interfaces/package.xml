@@ -3,7 +3,7 @@
 <package format="3">
   <name>generic_arm_interfaces</name>
   <version>0.1.0</version>
-  <description>Robot-agnostic service definitions (gripper command, pose saving) shared by generic_arm_controller and llm_app across all supported arms (UR, Franka, ...).</description>
+  <description>Robot-agnostic service definitions (gripper command, pose saving, object picking) shared by generic_arm_controller and llm_app across all supported arms (UR, Franka, ...).</description>
   <maintainer email="leop94@live.com">arise</maintainer>
   <license>Apache-2.0</license>
 
@@ -55,6 +55,31 @@
         - '"porta la pinza a metà" -> {"intent": "gripper", "command": "move", "position": 0.5}'
     </skill>
     <skill content-type="yaml">
+      id: pick_object
+      version: 1.0.0
+      description: >-
+        PICK UP an object the user describes by kind or colour: the arm finds it with the camera,
+        goes there, grasps it and lifts it. Only when the request names a colour or a kind; "the
+        object", "il pezzo" alone is the gripper closing.
+      interface: service
+      default_interface_path: /pick_object
+      datatype: generic_arm_interfaces/srv/PickObject
+      functional_domains: [manipulation]
+      parameters:
+        in:
+          - name: object_name
+            type: string
+            required: true
+            pattern: '[a-z0-9][a-z0-9_ ]{0,59}'
+            description: Colour and kind of the object, lowercase, translated to ENGLISH.
+      confirm: true
+      timeout_s: 120.0
+      examples:
+        - '"prendi il cubo rosso", "pick up the red cube" -> {"intent": "pick_object", "object_name": "red cube"}'
+        - '"grab the yellow box" -> {"intent": "pick_object", "object_name": "yellow box"}'
+        - '"prendi il pezzo", "grab the object" -> {"intent": "gripper", "command": "close"}'
+    </skill>
+    <skill content-type="yaml">
       id: save_pose
       version: 1.0.0
       description: >-
@@ -72,15 +97,16 @@
             values: [0, 1]
             description: >-
               0 = relative to the robot base, when no marker or object is mentioned. 1 = relative to
-              the marker, ONLY if the user explicitly mentions the marker or an object.
+              the marker or to an object, ONLY if the user explicitly mentions one.
           - name: reference_frame
             type: string
-            pattern: 'aruco_marker(_[0-9]+)?'
+            pattern: 'aruco_marker(_[0-9]+)?|object_[a-z0-9_]{1,60}'
             required_if: {save_mode: 1}
             only_if: {save_mode: 1}
             description: >-
-              Only with save_mode 1: exactly "aruco_marker", or "aruco_marker_N" when the user names
-              the marker number N.
+              Only with save_mode 1. An object the user describes: "object_" and its colour and kind
+              in ENGLISH, e.g. "object_red_cube". The marker, or just "the object": exactly
+              "aruco_marker", or "aruco_marker_N" when the user names the marker number N.
           - name: task_name
             type: string
             pattern: '[a-z0-9_]{1,40}'
@@ -94,6 +120,7 @@
         - '"save this as home" -> {"intent": "save_pose", "save_mode": 0, "task_name": "save_home"}'
         - '"save position with respect to the marker", "store this above the object" -> {"intent": "save_pose", "save_mode": 1, "reference_frame": "aruco_marker"}'
         - '"salva la posa rispetto al marker 31" -> {"intent": "save_pose", "save_mode": 1, "reference_frame": "aruco_marker_31"}'
+        - '"salva la posa rispetto al cubo rosso", "save this above the red cube" -> {"intent": "save_pose", "save_mode": 1, "reference_frame": "object_red_cube"}'
         - '"save pose relative to the camera" -> {"intent": "none", "message": "Saving relative to the camera is not supported: save relative to the robot base or to the marker."}'
     </skill>
     <skill content-type="yaml">
@@ -126,8 +153,8 @@
       id: relock_marker
       version: 1.0.0
       description: >-
-        LOOK AT THE MARKER AGAIN and update where it is, typically because the object was MOVED. It
-        does not save a pose and does not move the arm.
+        LOOK AGAIN AT THE MARKER, or at the object in use, and update where it is, typically
+        because it was MOVED. It does not save a pose and does not move the arm.
       interface: service
       default_interface_path: /relock_marker
       datatype: std_srvs/srv/Trigger
@@ -136,7 +163,7 @@
       timeout_s: 10.0
       examples:
         - '"look at the marker again", "the object moved, update the marker" -> {"intent": "relock_marker"}'
-        - '"riaggancia il marker" -> {"intent": "relock_marker"}'
+        - '"riaggancia il marker", "il cubo rosso si è spostato, riguardalo" -> {"intent": "relock_marker"}'
     </skill>
     <skill content-type="yaml">
       id: save_gripper

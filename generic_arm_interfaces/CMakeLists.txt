@@ -8,6 +8,7 @@ find_package(std_msgs REQUIRED)
 
 set(srv_files
   srv/GripperCommand.srv
+  srv/PickObject.srv
   srv/SavePose.srv
 )
 
@@ -17,6 +18,7 @@ if(BUILD_TESTING)
 endif()
 
 rosidl_generate_interfaces(${PROJECT_NAME}
+  msg/SequenceState.msg
   ${srv_files}
   DEPENDENCIES builtin_interfaces std_msgs
   ADD_LINTER_TESTS

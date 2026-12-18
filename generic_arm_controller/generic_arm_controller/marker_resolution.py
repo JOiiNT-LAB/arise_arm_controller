@@ -11,7 +11,8 @@ one of two modes (see README "Marker lock"):
 """
 
 import rclpy
-from generic_arm_controller.marker_lock import MarkerLocker
+from generic_arm_controller.marker_lock import is_object_frame, MarkerLocker
+from generic_arm_controller.object_client import ObjectClient
 from geometry_msgs.msg import TransformStamped
 from tf2_ros import StaticTransformBroadcaster
 from tf2_ros import TransformException
@@ -27,12 +28,15 @@ class MarkerResolver:
         self._tf_buffer = tf_buffer
         self._base_frame = base_frame
         self._mode = mode
+        self.objects = ObjectClient(node)
         self._locker = MarkerLocker(
             node=node, tf_buffer=tf_buffer, base_frame=base_frame,
             camera_optical_frame=camera_optical_frame,
-            min_distance_m=min_distance_m, max_age_s=max_age_s, samples=samples)
+            min_distance_m=min_distance_m, max_age_s=max_age_s, samples=samples,
+            locate_object=self.objects)
         self._static_tf = StaticTransformBroadcaster(node)
         self._live_cache = {}  # last good reading per frame, 'live' mode only
+        self.failure_reason = ''  # why the last resolve() gave None
 
     def reset(self):
         """Forget the lock: the object may have moved since the previous sequence."""
@@ -41,7 +45,8 @@ class MarkerResolver:
 
     def resolve(self, source_frame, task_name):
         """Transform base_frame <- source_frame for this waypoint, or None (logged)."""
-        if self._mode == 'once':
+        self.failure_reason = 'marker not locked or TF unavailable'
+        if self._mode == 'once' or is_object_frame(source_frame):
             return self._resolve_once(source_frame, task_name)
         return self._resolve_live(source_frame, task_name)
 
@@ -71,8 +76,9 @@ class MarkerResolver:
         """'once' mode: the lock, taken at the first call of the sequence, then reused."""
         transform, msg, is_new = self._locker.get_or_acquire(source_frame)
         if transform is None:
+            self.failure_reason = msg
             self._log().error(
-                f"{msg}. Impossibile eseguire '{task_name}': il marker deve "
+                f"{msg}. Impossibile eseguire '{task_name}': il marker (o l'oggetto) deve "
                 f"essere inquadrato almeno una volta, all'inizio della sequenza. "
                 f"Metti come primo waypoint una posa assoluta da cui il marker "
                 f"sia ben visibile. Salto."

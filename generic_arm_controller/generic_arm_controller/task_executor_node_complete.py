@@ -1,30 +1,34 @@
 """
-Replay the saved sequence on /execute_saved_tasks, and serve /set_teach_mode.
+Replay the saved sequence on /execute_saved_tasks, serve /pick_object and /set_teach_mode.
 
 The sequence is robot_poses_ws.json (pose_store.py). The replay rules (order, stop at the
 first failure, pauses, result messages) are in sequence.py; this node performs each step:
 a 'move' is published on /target_cartesian_pose and waits for ik_trajectory_node's
 /ik_action_result, a 'gripper' step calls /gripper/sequence_command. Marker-relative waypoints are
-resolved by marker_resolution.py, teach mode is teach_mode_service.py. See the README.
+resolved by marker_resolution.py, the steps of a pick come from pick.py, teach mode is
+teach_mode_service.py. See the README.
 """
 
 import os
 import threading
 import time
 
+from generic_arm_controller import pick
 from generic_arm_controller import pose_store
 from generic_arm_controller import sequence
-from generic_arm_controller.marker_lock import is_marker_frame
+from generic_arm_controller.marker_lock import is_marker_frame, is_object_frame, OBJECT_PREFIX
 from generic_arm_controller.marker_resolution import MarkerResolver, MODES
 from generic_arm_controller.service_call import call_with_timeout
 from generic_arm_controller.teach_mode_service import TeachModeService
-from generic_arm_interfaces.srv import GripperCommand as GripperSrv
+from generic_arm_interfaces.msg import SequenceState
+from generic_arm_interfaces.srv import GripperCommand as GripperSrv, PickObject
 from geometry_msgs.msg import PoseStamped
 import rclpy
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
+from sensor_msgs.msg import JointState
 from std_msgs.msg import Bool, Empty, String
 from std_srvs.srv import Trigger
 from std_srvs.srv._trigger import Trigger_Response
@@ -78,6 +82,19 @@ class TaskExecutorNode(Node):
             callback_group=cb_group,
             exec_lock=self._exec_lock)
 
+        # /pick_object, see the profile: no TCP offset = not set up for this robot.
+        self._pick_tcp_offset = float(self._param('pick_tcp_offset_m', 0.0))
+        self._pick_orientation = self._param('pick_orientation', [1.0, 0.0, 0.0, 0.0])
+        self._pick_max_width = float(self._param('pick_max_width_m', 0.07))
+        self._pick_workspace = self._param('pick_workspace', [0.0] * 6)
+        self._finger_joint = self._param('pick_finger_joint', '')
+        self._check_grip = bool(self._param('pick_check_grip', True))
+        self._finger_m = None
+        if self._pick_tcp_offset:
+            self.create_subscription(JointState, self._param(
+                'joint_states_topic', '/joint_states'), self._on_joints, 10,
+                callback_group=cb_group)
+
         self.target_pose_publisher = self.create_publisher(
             PoseStamped, '/target_cartesian_pose', 10)
         ik_qos = QoSProfile(reliability=ReliabilityPolicy.RELIABLE,
@@ -100,6 +117,8 @@ class TaskExecutorNode(Node):
         self._running_pub.publish(Bool(data=False))
         self.create_service(Trigger, 'execute_saved_tasks', self.execute_saved_tasks_callback,
                             callback_group=cb_group)
+        self.create_service(PickObject, 'pick_object', self.pick_object_callback,
+                            callback_group=cb_group)
         self.create_service(Trigger, 'stop_sequence', self.stop_sequence_callback,
                             callback_group=cb_group)
         # ik_trajectory_node cancels the trajectory goal it holds when this arrives.
@@ -108,6 +127,13 @@ class TaskExecutorNode(Node):
         self._last_task_failure_reason = ""
 
         self.json_file_path_ws = pose_store.DEFAULT_PATH
+        # What the sequence is and where it is, for people (the web page): the saved steps when
+        # idle, re-read when the file changes; the running ones, step by step, during a run.
+        self._state_pub = self.create_publisher(
+            SequenceState, '/sequence_state',
+            QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
+        self._saved_mtime = None
+        self.create_timer(1.0, self._show_saved_if_changed)
         self.get_logger().info(f"Target Pose file per esecuzione: {self.json_file_path_ws}")
         self.get_logger().info(f"marker_lock_mode = '{marker_lock_mode}'")
 
@@ -137,6 +163,13 @@ class TaskExecutorNode(Node):
     def execute_saved_tasks_callback(
         self, request: Trigger.Request, response: Trigger_Response
     ):
+        return self._exclusive(response, self._execute_saved_tasks)
+
+    def pick_object_callback(self, request, response):
+        return self._exclusive(response, lambda r: self._pick_object(request.object_name, r))
+
+    def _exclusive(self, response, run):
+        """Run one motion at a time, never in teach mode."""
         if not self._exec_lock.acquire(blocking=False):
             response.success = False
             response.message = "Una sequenza è già in esecuzione - attendi che finisca."
@@ -147,12 +180,12 @@ class TaskExecutorNode(Node):
             if self._teach_mode.active:
                 response.success = False
                 response.message = ("Teach mode is ON: turn it off (/set_teach_mode false) "
-                                    "before executing the sequence.")
+                                    "before moving the arm.")
                 self.get_logger().warn(response.message)
                 return response
             self._running_pub.publish(Bool(data=True))
             try:
-                return self._execute_saved_tasks(response)
+                return run(response)
             finally:
                 self._running_pub.publish(Bool(data=False))
         finally:
@@ -170,10 +203,94 @@ class TaskExecutorNode(Node):
             response.message = "Impossibile caricare le pose."
             return response
 
-        response.success, response.message = sequence.run(
-            entries, self._run_step, self.get_logger(),
-            end_effector_frame=self.end_effector_frame, should_stop=self._stop_event.is_set)
+        response.success, response.message = self._run_shown(
+            entries, end_effector_frame=self.end_effector_frame)
         return response
+
+    # ------------------------------------------------------------------
+    # Pick
+    # ------------------------------------------------------------------
+
+    def _on_joints(self, msg: JointState):
+        if self._finger_joint in msg.name:
+            self._finger_m = msg.position[msg.name.index(self._finger_joint)]
+
+    def _pick_object(self, object_name, response):
+        try:
+            response.message = self._pick(' '.join(object_name.replace('_', ' ').split()))
+            response.success = True
+            self.get_logger().info(response.message)
+        except ValueError as e:
+            response.success = False
+            response.message = f"'{object_name}' not picked: {e}"
+            self.get_logger().error(response.message)
+        return response
+
+    def _pick(self, name):
+        """Return the result message; ValueError with the reason if it is not in the hand."""
+        if not self._pick_tcp_offset:
+            raise ValueError("picking is not set up in this robot's profile")
+        if pick.is_generic(name):
+            raise ValueError('say which one, by colour and kind (e.g. "red cube"); '
+                             'to close the hand where it is, say "chiudi la pinza"')
+        frame = OBJECT_PREFIX + name.replace(' ', '_')
+        if not is_object_frame(frame):
+            raise ValueError('describe it in lowercase English, e.g. "red cube"')
+        if self._finger_m is None:
+            raise ValueError(f"no position of '{self._finger_joint}' on the joint states")
+        if self._check_grip and pick.holding(self._finger_m):
+            raise ValueError('the hand may be holding something: open it first')
+
+        self._markers.reset()
+        base_from_object = self._markers.resolve(frame, 'pick')
+        if base_from_object is None:
+            raise ValueError(self._markers.failure_reason)
+        t = base_from_object.transform.translation
+        if not pick.inside((t.x, t.y, t.z), self._pick_workspace):
+            raise ValueError(f'it is at ({t.x:.2f}, {t.y:.2f}, {t.z:.2f}) m, outside the '
+                             'pick_workspace of the profile')
+        steps = pick.pick_steps(frame, self._markers.objects.size, self._pick_max_width,
+                                self._pick_tcp_offset, self._pick_orientation)
+        ok, message = self._run_shown(steps)
+        if not ok:
+            raise ValueError(message)
+        if self._check_grip and not pick.holding(self._finger_m):
+            raise ValueError('the hand closed on nothing')
+        return f"'{name}' picked"
+
+    def _run_shown(self, entries, **kwargs):
+        """sequence.run, with every step shown on /sequence_state."""
+        steps = [sequence.step_summary(e) for e in entries]
+        current = [-1]
+
+        def on_step(index):
+            current[0] = index
+            self._show(steps, index, SequenceState.RUNNING)
+
+        ok, message = sequence.run(entries, self._run_step, self.get_logger(),
+                                   should_stop=self._stop_event.is_set, on_step=on_step, **kwargs)
+        state = (SequenceState.DONE if ok else
+                 SequenceState.STOPPED if message == sequence.STOPPED else SequenceState.FAILED)
+        self._show(steps, -1 if ok else current[0], state, message)
+        return ok, message
+
+    def _show(self, steps, current, state, message=''):
+        self._state_pub.publish(
+            SequenceState(steps=steps, current=current, state=state, message=message))
+
+    def _show_saved_if_changed(self):
+        if self._exec_lock.locked():
+            return  # the run shows its own steps
+        path = self.json_file_path_ws
+        mtime = os.path.getmtime(path) if os.path.exists(path) else 0.0
+        if mtime == self._saved_mtime:
+            return
+        self._saved_mtime = mtime
+        try:
+            steps = [sequence.step_summary(e) for e in pose_store.load(path)]
+            self._show(steps, -1, SequenceState.IDLE)
+        except (ValueError, OSError, AttributeError) as e:  # AttributeError: an entry not a dict
+            self._show([], -1, SequenceState.IDLE, f'saved sequence not readable: {e}')
 
     def stop_sequence_callback(self, request, response):
         running = self._exec_lock.locked()
@@ -297,12 +414,16 @@ class TaskExecutorNode(Node):
         if transform is None:
             self._last_task_failure_reason = (
                 f"Could not resolve reference '{source_frame}' "
-                f"(marker not locked or TF unavailable)")
+                f"({self._markers.failure_reason})")
             return None
         return do_transform_pose_stamped(pose, transform)
 
     def _send_and_wait_for_ik(self, pose, task_name):
         """Publish the target and wait for ik_trajectory_node's result."""
+        # A stop that came while the marker or object was being measured: its /ik_cancel found
+        # nothing to cancel, so this move must not be sent.
+        if self._stop_event.is_set():
+            return False
         self.ik_action_result_received = False
         self.ik_action_success = False
         self.ik_action_reason = ""

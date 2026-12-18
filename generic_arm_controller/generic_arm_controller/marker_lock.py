@@ -59,6 +59,7 @@ from rclpy.duration import Duration
 from rclpy.time import Time
 
 from geometry_msgs.msg import TransformStamped
+from tf2_geometry_msgs import do_transform_pose_stamped
 from tf2_ros import TransformException
 
 
@@ -66,11 +67,21 @@ from tf2_ros import TransformException
 # (aruco_markers_tf, one per marker in marker_ids: a device's station, the panel, ...).
 MARKER_FRAME = "aruco_marker"
 _NUMBERED = re.compile(r"aruco_marker_\d+")
+# Objects without a marker: "object_<description>", e.g. "object_red_cube". Nobody publishes
+# these frames: the lock asks the locator for them (object_client.py).
+OBJECT_PREFIX = "object_"
+_OBJECT = re.compile(OBJECT_PREFIX + r"(?!.*_locked_(teach|run)$)[a-z0-9_]*[a-z0-9]")
+
+
+def is_object_frame(frame):
+    """Tell whether frame is an object named by its description, found without a marker."""
+    return bool(_OBJECT.fullmatch(frame or ""))
 
 
 def is_marker_frame(frame):
-    """True for a frame the camera detects and the lock resolves (never one on the arm)."""
-    return frame == MARKER_FRAME or bool(_NUMBERED.fullmatch(frame or ""))
+    """True for a frame the camera measures and the lock resolves (never one on the arm)."""
+    return (frame == MARKER_FRAME or bool(_NUMBERED.fullmatch(frame or ""))
+            or is_object_frame(frame))
 
 
 # Soglie di sola diagnostica: oltre queste il lock viene comunque acquisito (non
@@ -156,7 +167,8 @@ class MarkerLocker:
     """
 
     def __init__(self, node, tf_buffer, base_frame, camera_optical_frame,
-                 min_distance_m, max_age_s, samples, sample_period_s=0.1):
+                 min_distance_m, max_age_s, samples, sample_period_s=0.1,
+                 locate_object=None):
         self._node = node
         self._tf = tf_buffer
         self.base_frame = base_frame
@@ -165,6 +177,9 @@ class MarkerLocker:
         self.max_age_s = float(max_age_s)
         self.samples = max(1, int(samples))
         self.sample_period_s = float(sample_period_s)
+
+        # description -> (PoseStamped, "") or (None, reason), see object_client.py
+        self._locate_object = locate_object
 
         self._locked = {}       # frame -> TransformStamped (base_frame <- frame)
         self._locked_info = {}  # frame -> descrizione leggibile del lock
@@ -247,6 +262,8 @@ class MarkerLocker:
     def acquire(self, frame):
         """Acquisisce (o ri-acquisisce) il lock mediando N campioni validi.
         Ritorna (TransformStamped, messaggio) oppure (None, motivo)."""
+        if is_object_frame(frame):
+            return self._acquire_object(frame)
         collected = []
         last_reason = "nessun campione raccolto"
         for i in range(self.samples):
@@ -276,6 +293,41 @@ class MarkerLocker:
         self._locked[frame] = avg
         self._locked_info[frame] = msg
         return avg, msg
+
+    def _acquire_object(self, frame):
+        """
+        Lock an object without a marker: one measurement, asked to the locator.
+
+        One is enough, and better than an average: it already comes from thousands of depth
+        points, and two readings of a symmetric object near the limit of its symmetry (a cube
+        turned 45 deg) can differ by 90 deg, which averaged give a wrong angle.
+        """
+        if self._locate_object is None:
+            return None, f"'{frame}': this node has no object locator"
+        pose, reason = self._locate_object(frame[len(OBJECT_PREFIX):].replace("_", " "))
+        if pose is None:
+            return None, reason
+        # The arm may have moved since the image: use where the camera was at that instant.
+        try:
+            camera = self._tf.lookup_transform(
+                self.base_frame, pose.header.frame_id, Time.from_msg(pose.header.stamp),
+                timeout=Duration(seconds=0.5))
+        except TransformException as ex:
+            return None, f"no camera position when '{frame}' was seen ({ex})"
+        pose = do_transform_pose_stamped(pose, camera).pose
+
+        ts = TransformStamped()
+        ts.header.frame_id = self.base_frame
+        ts.header.stamp = self._node.get_clock().now().to_msg()
+        ts.child_frame_id = frame
+        t = ts.transform.translation
+        t.x, t.y, t.z = pose.position.x, pose.position.y, pose.position.z
+        ts.transform.rotation = pose.orientation
+        msg = (f"Aggancio su '{frame}' acquisito: ({t.x:.3f}, {t.y:.3f}, {t.z:.3f}) m "
+               f"in '{self.base_frame}'")
+        self._locked[frame] = ts
+        self._locked_info[frame] = msg
+        return ts, msg
 
     def get_or_acquire(self, frame):
         """Ritorna il lock esistente, acquisendolo alla prima chiamata.
