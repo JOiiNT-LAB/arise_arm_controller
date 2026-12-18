@@ -70,7 +70,9 @@
     # joint exceeds max_joint_speed [rad/s]; a move where any joint travels more than
     # max_joint_step_rad [rad] is refused. 0 disables a limit. Starting values, tune per robot.
     max_joint_speed: 1.0
-    max_joint_step_rad: 3.14
+    # 1.0 rad: a far-away IK solution (a joint swinging round) on the real FR3 triggered a
+    # reflex during the automatic hand-eye calibration; such moves are now refused instead.
+    max_joint_step_rad: 1.0
 
     # ----- Gripper -----
     default_gripper_type: "franka_hand"
