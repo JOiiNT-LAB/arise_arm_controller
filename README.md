@@ -4,7 +4,7 @@
   <img alt="ARISE logo" src="images/ARISE_logo-light_mode.png" width="300">
 </picture>
 
-# generic_arm_controller
+# arise_arm_controller
 
 ## About ARISE
 
@@ -23,8 +23,8 @@ workspace, which adds the simulation and the container, but it does not need it.
 
 | Package | Content |
 |---|---|
-| [`generic_arm_controller`](./generic_arm_controller) | the nodes, robot profiles and launch file described here |
-| [`generic_arm_interfaces`](./generic_arm_interfaces/README.md) | the services and the robot skills (ROS4HRI) they offer: all a client needs to build |
+| [`arise_arm_controller`](./arise_arm_controller) | the nodes, robot profiles and launch file described here |
+| [`arise_arm_interfaces`](./arise_arm_interfaces/README.md) | the services and the robot skills (ROS4HRI) they offer: all a client needs to build |
 
 - [Quick start](#quick-start)
 - [Supported robots and known limits](#supported-robots-and-known-limits)
@@ -44,13 +44,13 @@ Needs ROS 2 Humble (tested on Vulcanexus Humble) and `pip install pin`.
 
 ```bash
 cd ~/ros2_ws/src
-git clone https://github.com/JOiiNT-LAB/generic_arm_controller.git
-vcs import < generic_arm_controller/generic_arm_controller.repos
+git clone -b arise-v2 https://github.com/JOiiNT-LAB/arise_arm_controller.git
+vcs import < arise_arm_controller/arise_arm_controller.repos
 cd ..
 rosdep install --from-paths src --ignore-src -r -y
-colcon build --packages-up-to generic_arm_controller franka_description ur_description
+colcon build --packages-up-to arise_arm_controller franka_description ur_description
 source install/setup.bash
-ros2 launch generic_arm_controller robot_vision_ik_traj_setup.launch.py robot:=ur10e
+ros2 launch arise_arm_controller robot_vision_ik_traj_setup.launch.py robot:=ur10e
 ```
 
 Without a robot the nodes start and offer their services, but nothing moves: they need a
@@ -71,7 +71,7 @@ stack for the profile `config/robots/<robot>.yaml`:
 - **Real hardware**: start the robot driver, then this launch file directly
   ([real hardware](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/main/docs/real-hardware.md)):
   ```bash
-  ros2 launch generic_arm_controller robot_vision_ik_traj_setup.launch.py robot:=fr3_real enable_realsense:=true
+  ros2 launch arise_arm_controller robot_vision_ik_traj_setup.launch.py robot:=fr3_real enable_realsense:=true
   ```
 
 | Argument | Default | Effect |
@@ -84,7 +84,7 @@ stack for the profile `config/robots/<robot>.yaml`:
 | `aruco_image_topic` / `aruco_camera_info_topic` | `/camera/camera/color/image_raw` / `.../camera_info` | camera topics for `aruco_ros` |
 
 Language, voice and gesture control are separate: any package can command this stack through the
-skills declared in `generic_arm_interfaces`, e.g. `ros2 launch llm_app llm_app.launch.py`.
+skills declared in `arise_arm_interfaces`, e.g. `ros2 launch arise_llm_app llm_app.launch.py`.
 
 The launch also publishes the hand-eye calibration
 `calibration_results/hand_eye_transform_<robot>.yaml` as a static TF; **if that file is missing
@@ -93,9 +93,9 @@ the robot model, as in the FR3 simulation).
 
 ### Dependencies
 
-- The packages in [`generic_arm_controller.repos`](generic_arm_controller.repos): `aruco_ros` and the robot models of the
+- The packages in [`arise_arm_controller.repos`](arise_arm_controller.repos): `aruco_ros` and the robot models of the
   `fr3` and `ur10e` profiles.
-- [`generic_arm_interfaces`](./generic_arm_interfaces/README.md), in this repository.
+- [`arise_arm_interfaces`](./arise_arm_interfaces/README.md), in this repository.
 - **pip `pin`** (Pinocchio for NumPy 2.x), installed by the workspace Dockerfile. robotpkg's
   Pinocchio in `/opt/openrobots` must not be on `PYTHONPATH`/`LD_LIBRARY_PATH` at runtime,
   or `import pinocchio` crashes ([why](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/main/docs/installation.md#full-build-first-time-or-after-touching-c-packages)).
@@ -133,7 +133,7 @@ Another arm needs a profile, not code: [adding a new robot](https://github.com/J
 Topic names come from the profile (`pose_topic`, `fk_pose_topic`, ...); the values above are the
 ones all current profiles use.
 
-Command-line tools (`ros2 run generic_arm_controller <name>`): `validate_pipeline`,
+Command-line tools (`ros2 run arise_arm_controller <name>`): `validate_pipeline`,
 `capture_hand_eye`, `evaluate_hand_eye`, `install_hand_eye`.
 
 ## Robot profile reference
@@ -207,11 +207,11 @@ Otherwise the duration is `trajectory_duration`, stretched if needed so no joint
 Teach waypoints one at a time, then replay the whole sequence.
 
 ```bash
-ros2 service call /save_pose generic_arm_interfaces/srv/SavePose \
+ros2 service call /save_pose arise_arm_interfaces/srv/SavePose \
   "{save_mode: 0, task_name: 'home', reference_frame: ''}"                    # absolute
-ros2 service call /save_pose generic_arm_interfaces/srv/SavePose \
+ros2 service call /save_pose arise_arm_interfaces/srv/SavePose \
   "{save_mode: 1, task_name: 'grasp', reference_frame: 'aruco_marker'}"       # marker-relative
-ros2 service call /save_gripper_action generic_arm_interfaces/srv/GripperCommand "{command: 'close'}"
+ros2 service call /save_gripper_action arise_arm_interfaces/srv/GripperCommand "{command: 'close'}"
 
 ros2 service call /execute_saved_tasks std_srvs/srv/Trigger "{}"
 ros2 service call /clear_saved_poses   std_srvs/srv/Trigger "{}"
@@ -276,7 +276,7 @@ refuses a hand already holding something and fails when the fingers close on not
 pass through objects. From the chat the pick waits for "conferma" (or "sì").
 
 The spread between the averaged samples is logged as a quality index.
-`ros2 run generic_arm_controller check_saved_deltas [file]` checks that consecutive
+`ros2 run arise_arm_controller check_saved_deltas [file]` checks that consecutive
 marker-relative poses moved as much as the arm really did.
 
 ### Teach mode (hand-guiding)
@@ -298,9 +298,9 @@ latched on `/teach_mode` (`std_msgs/Bool`, transient local). Logic in `teach_mod
 ## Grippers
 
 ```bash
-ros2 service call /gripper/command generic_arm_interfaces/srv/GripperCommand "{command: 'close'}"
-ros2 service call /gripper/command generic_arm_interfaces/srv/GripperCommand "{command: 'open'}"
-ros2 service call /gripper/command generic_arm_interfaces/srv/GripperCommand "{command: 'move', position: 0.5}"   # 1 open .. 0 closed (open = 1.0, close = 0.0)
+ros2 service call /gripper/command arise_arm_interfaces/srv/GripperCommand "{command: 'close'}"
+ros2 service call /gripper/command arise_arm_interfaces/srv/GripperCommand "{command: 'open'}"
+ros2 service call /gripper/command arise_arm_interfaces/srv/GripperCommand "{command: 'move', position: 0.5}"   # 1 open .. 0 closed (open = 1.0, close = 0.0)
 ```
 
 The gripper is chosen by the profile's `default_gripper_type` (the request's `gripper_type`
@@ -329,7 +329,7 @@ ros2 service call /qb_softhand_industry_communication_handler/set_command qb_sof
 ## Hand-eye tools
 
 Tools to check and install a hand-eye calibration solved by
-[`handeye_ros2`](https://github.com/JOiiNT-LAB/handeye_ros2). Pure logic in `hand_eye/`
+[`arise_handeye`](https://github.com/JOiiNT-LAB/arise_handeye). Pure logic in `hand_eye/`
 (`calibration_io.py`, `evaluate.py`), tested in `test/test_hand_eye.py`. The full workflow is in
 [hand-eye calibration](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/main/docs/hand-eye-calibration.md).
 
@@ -337,7 +337,7 @@ Tools to check and install a hand-eye calibration solved by
 |---|---|---|
 | `capture_hand_eye --robot <r>` | records, while you move the arm with the fixed marker in view, the flange pose **at the timestamp of each detection** and the marker pose; writes `<ws>/calibration_results/captures/<r>_<UTC time>.json` | `--duration` (40 s), `--period` (0.4 s), `--marker-topic` (`/aruco_single/pose`), `--camera-root-frame` (`camera_link`), `--out` |
 | `evaluate_hand_eye --capture <json> [--robot <r>] [file.yaml ...]` | scores calibrations by how still the fixed marker stays in the base frame; `--robot` adds the one in use. Exit 1 if the first one exceeds `--max-spread-mm` (5) | `--fit` (best calibration the data support), `--write-fit FILE` |
-| `install_hand_eye --robot <r>` | checks frames and size of the change (refuses > 100 mm / 20° without `--force`), backs up the current file to `<ws>/calibration_results/history/`, writes `calibration_results/hand_eye_transform_<r>.yaml` through the install symlink so the tracked source file is updated | `--from FILE` (default: the latest `handeye_ros2` result), `--dry-run`, `--force` |
+| `install_hand_eye --robot <r>` | checks frames and size of the change (refuses > 100 mm / 20° without `--force`), backs up the current file to `<ws>/calibration_results/history/`, writes `calibration_results/hand_eye_transform_<r>.yaml` through the install symlink so the tracked source file is updated | `--from FILE` (default: the latest `arise_handeye` result), `--dry-run`, `--force` |
 
 `install_hand_eye` refuses profiles with `hand_eye_tf_from_urdf` (the FR3 simulation reads
 the `fr3_real` file: install for `fr3_real`).
@@ -349,22 +349,22 @@ the stack running, prints PASS/FAIL and exits 1 on failure. It refuses to start 
 sequence is not empty (run `/clear_saved_poses` first: it keeps a backup):
 
 ```bash
-ros2 run generic_arm_controller validate_pipeline                      # UR10e defaults (base_link)
-ros2 run generic_arm_controller validate_pipeline --base-frame fr3_link0 --pose1 0.3,0.0,0.5 --pose2 0.3,0.0,0.3
+ros2 run arise_arm_controller validate_pipeline                      # UR10e defaults (base_link)
+ros2 run arise_arm_controller validate_pipeline --base-frame fr3_link0 --pose1 0.3,0.0,0.5 --pose2 0.3,0.0,0.3
 ```
 
 Step-by-step manual version: [validation tutorial](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/main/docs/validation-tutorial.md).
 
 ## Package structure and tests
 
-Inside `generic_arm_controller/`:
+Inside `arise_arm_controller/`:
 
 ```
-generic_arm_controller/
+arise_arm_controller/
 ├── launch/robot_vision_ik_traj_setup.launch.py
 ├── config/robots/{ur10e,fr3,fr3_real}.yaml        robot profiles
 ├── calibration_results/hand_eye_transform_<robot>.yaml
-├── generic_arm_controller/
+├── arise_arm_controller/
 │   ├── ik_trajectory_node.py, ik_safety.py, urdf_loader.py, fk_node.py
 │   ├── gripper_manager.py                         (executable: gripper_node)
 │   ├── task_saving_node_complete.py, task_executor_node_complete.py, marker_lock.py, teach_mode.py
@@ -381,9 +381,9 @@ generic_arm_controller/
 ```
 
 Per-directory contracts (Interface, Invariants, Side Effects):
-[`generic_arm_controller/`](./generic_arm_controller/generic_arm_controller/README.md),
-[`generic_arm_controller/hand_eye/`](./generic_arm_controller/generic_arm_controller/hand_eye/README.md),
-[`launch/`](./generic_arm_controller/launch/README.md).
+[`arise_arm_controller/`](./arise_arm_controller/arise_arm_controller/README.md),
+[`arise_arm_controller/hand_eye/`](./arise_arm_controller/arise_arm_controller/hand_eye/README.md),
+[`launch/`](./arise_arm_controller/launch/README.md).
 
 ## Package contract
 
@@ -391,7 +391,7 @@ Per-directory contracts (Interface, Invariants, Side Effects):
   marker-relative poses use one locked marker estimate per sequence; a save never overwrites a
   saved-sequence file that is not a JSON list (`/clear_saved_poses` backs it up and writes `[]`);
   `/gripper/command` is refused while a sequence
-  runs. Details and sources: [`generic_arm_controller/README.md`](./generic_arm_controller/generic_arm_controller/README.md).
+  runs. Details and sources: [`arise_arm_controller/README.md`](./arise_arm_controller/arise_arm_controller/README.md).
 - **Side effects**: writes the sequence file (`ARM_POSES_FILE`, default `~/ros2_ws/src/task_result/robot_poses_ws.json`) and its backups,
   `/tmp/<robot_type>_pinocchio_final_<pid>.urdf`, hand-eye files under `calibration_results/`,
   and publishes static TF (`*_locked_teach`, `*_locked_run`).
@@ -401,7 +401,7 @@ Per-directory contracts (Interface, Invariants, Side Effects):
 Tests:
 
 ```bash
-colcon test --packages-select generic_arm_controller && colcon test-result --verbose
+colcon test --packages-select arise_arm_controller && colcon test-result --verbose
 python3 -m pytest test/test_ik_safety.py test/test_hand_eye.py test/test_teach_mode.py
 ```
 

@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased
+## Unreleased (arise-v2)
+
+- Repository renamed `generic_arm_controller` → `arise_arm_controller` (the old URL redirects).
+- Packages renamed: `generic_arm_controller` → `arise_arm_controller`, `generic_arm_interfaces` →
+  `arise_arm_interfaces`, and `generic_arm_controller.repos` → `arise_arm_controller.repos`. **Every service and
+  message type changes** (`arise_arm_interfaces/srv/GripperCommand`, `.../SavePose`, `.../PickObject`,
+  `arise_arm_interfaces/msg/SequenceState`, ...): clients must be rebuilt with them. Node, topic and service names,
+  the robot profiles and the pose file format are unchanged.
+
+## Unreleased (v1)
 
 - Poses relative to an object without a marker: `reference_frame: object_<description>`, located by the optional
   `arise_object_locator`.
