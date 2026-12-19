@@ -76,7 +76,7 @@ stack for the profile `config/robots/<robot>.yaml`:
 
 | Argument | Default | Effect |
 |---|---|---|
-| `robot` | `ur10e` | profile `config/robots/<robot>.yaml` (`ur10e`, `fr3`, `fr3_real`) |
+| `robot` | `fr3` | profile `config/robots/<robot>.yaml` (`ur10e`, `fr3`, `fr3_real`) |
 | `enable_realsense` | `false` | include `realsense2_camera/rs_launch.py` |
 | `enable_qb` | `false` | include the QB SoftHand Industry driver |
 | `marker_id` / `marker_size` | `26` / `0.15` | ArUco marker id and side in metres |

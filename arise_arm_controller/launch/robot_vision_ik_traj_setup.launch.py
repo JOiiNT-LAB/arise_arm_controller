@@ -88,7 +88,7 @@ def generate_launch_description():
     )
     robot_arg = DeclareLaunchArgument(
         'robot',
-        default_value='ur10e',
+        default_value='fr3',
         description=(
             'Profilo robot da usare (config/robots/<robot>.yaml) - deve esistere '
             'il file corrispondente, es. ur10e, fr3.'
