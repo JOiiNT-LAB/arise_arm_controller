@@ -40,7 +40,7 @@ workspace, which adds the simulation and the container, but it does not need it.
 
 ## Quick start
 
-Needs ROS 2 Humble (tested on Vulcanexus Humble) and `pip install pin`.
+Needs ROS 2 Jazzy (tested on Vulcanexus Jazzy) and `ros-jazzy-pinocchio`.
 
 ```bash
 cd ~/ros2_ws/src
@@ -96,9 +96,7 @@ the robot model, as in the FR3 simulation).
 - The packages in [`arise_arm_controller.repos`](arise_arm_controller.repos): `aruco_ros` and the robot models of the
   `fr3` and `ur10e` profiles.
 - [`arise_arm_interfaces`](./arise_arm_interfaces/README.md), in this repository.
-- **pip `pin`** (Pinocchio for NumPy 2.x), installed by the workspace Dockerfile. robotpkg's
-  Pinocchio in `/opt/openrobots` must not be on `PYTHONPATH`/`LD_LIBRARY_PATH` at runtime,
-  or `import pinocchio` crashes ([why](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/main/docs/installation.md#full-build-first-time-or-after-touching-c-packages)).
+- **Pinocchio**: `ros-jazzy-pinocchio` (apt).
 - Optional: `realsense2_camera`, `qb_softhand_industry_driver`, `franka_msgs`
   (native Franka Hand actions), `arise_object_locator` (objects without a marker).
 
