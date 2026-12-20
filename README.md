@@ -18,8 +18,8 @@ sequences (relative to the robot base or to an ArUco marker), and hand-eye calib
 Everything robot-specific lives in one YAML **profile** per robot; the nodes have no
 per-robot code.
 
-It is developed inside the [`ros2_arise_vulcanexus`](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus)
-workspace, which adds the simulation and the container, but it does not need it. This repository holds two ROS 2 packages:
+It is developed inside the ARISE v2 workspace ([`ros2_arise_vulcanexus`, branch `arise-v2`](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/tree/arise-v2)),
+which adds the simulation and the container, but it does not need it: any workspace with ROS 2 Jazzy and a `joint_trajectory_controller` can use it. This repository holds two ROS 2 packages:
 
 | Package | Content |
 |---|---|
@@ -40,7 +40,7 @@ workspace, which adds the simulation and the container, but it does not need it.
 
 ## Quick start
 
-Needs ROS 2 Jazzy (tested on Vulcanexus Jazzy) and `ros-jazzy-pinocchio`.
+Needs ROS 2 Jazzy (tested on Vulcanexus Jazzy); `rosdep` installs the rest, Pinocchio included.
 
 ```bash
 cd ~/ros2_ws/src
@@ -55,7 +55,7 @@ ros2 launch arise_arm_controller robot_vision_ik_traj_setup.launch.py robot:=ur1
 
 Without a robot the nodes start and offer their services, but nothing moves: they need a
 `joint_trajectory_controller`, from the robot's driver or from a simulator. To see an arm move without hardware, use the
-[Gazebo demo](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/main/docs/demo-pick-sim.md) of the workspace.
+[Gazebo demo](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/arise-v2/docs/demo-pick-sim.md) of the workspace.
 
 The taught sequence is saved in `~/ros2_ws/src/task_result/robot_poses_ws.json`. To keep it elsewhere, set
 `ARM_POSES_FILE=/path/to/poses.json` **in every terminal** that runs this package, the launch and the tools alike
@@ -67,9 +67,9 @@ The taught sequence is saved in `~/ros2_ws/src/task_result/robot_poses_ws.json`.
 stack for the profile `config/robots/<robot>.yaml`:
 
 - **Simulation**: don't call it directly; `arm_gz_bringup/bringup.launch.py robot:=<robot>` starts
-  Gazebo and includes it ([launch options](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/main/docs/robots-and-simulation.md)).
+  Gazebo and includes it ([launch options](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/arise-v2/docs/robots-and-simulation.md)).
 - **Real hardware**: start the robot driver, then this launch file directly
-  ([real hardware](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/main/docs/real-hardware.md)):
+  ([real hardware](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/arise-v2/docs/real-hardware.md)):
   ```bash
   ros2 launch arise_arm_controller robot_vision_ik_traj_setup.launch.py robot:=fr3_real enable_realsense:=true
   ```
@@ -96,7 +96,7 @@ the robot model, as in the FR3 simulation).
 - The packages in [`arise_arm_controller.repos`](arise_arm_controller.repos): `aruco_ros` and the robot models of the
   `fr3` and `ur10e` profiles.
 - [`arise_arm_interfaces`](./arise_arm_interfaces/README.md), in this repository.
-- **Pinocchio**: `ros-jazzy-pinocchio` (apt).
+- **Pinocchio**: `ros-jazzy-pinocchio`, installed by `rosdep` (key `pinocchio`).
 - Optional: `realsense2_camera`, `qb_softhand_industry_driver`, `franka_msgs`
   (native Franka Hand actions), `arise_object_locator` (objects without a marker).
 
@@ -106,9 +106,9 @@ the robot model, as in the FR3 simulation).
 |---|---|---|---|
 | `fr3` | Franka FR3 in Gazebo | Franka Hand | teach, replay and stop tested, 2026-12-17 |
 | `fr3_real` | real Franka FR3 | Franka Hand | in use; needs `franka_description_panda_legacy`, from the workspace |
-| `ur10e` | UR10e, Gazebo or real | Robotiq | see [real hardware](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/main/docs/real-hardware.md#ur10e) |
+| `ur10e` | UR10e, Gazebo or real | Robotiq | see [real hardware](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/arise-v2/docs/real-hardware.md#ur10e) |
 
-Another arm needs a profile, not code: [adding a new robot](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/main/docs/robots-and-simulation.md#adding-a-new-robot).
+Another arm needs a profile, not code: [adding a new robot](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/arise-v2/docs/robots-and-simulation.md#adding-a-new-robot).
 
 - **`/stop_sequence` is not a safety function.** It cancels the trajectory, not a gripper step already running. Keep the
   hardware emergency stop within reach.
@@ -177,7 +177,7 @@ Current profiles:
 
 To add a robot, copy the closest profile and check the frames against the live TF
 (`ros2 run tf2_ros tf2_echo <base_frame> <end_effector_frame>`); see
-[adding a new robot](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/main/docs/robots-and-simulation.md#adding-a-new-robot).
+[adding a new robot](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/arise-v2/docs/robots-and-simulation.md#adding-a-new-robot).
 
 ## Motion and IK safety
 
@@ -329,7 +329,7 @@ ros2 service call /qb_softhand_industry_communication_handler/set_command qb_sof
 Tools to check and install a hand-eye calibration solved by
 [`arise_handeye`](https://github.com/JOiiNT-LAB/arise_handeye). Pure logic in `hand_eye/`
 (`calibration_io.py`, `evaluate.py`), tested in `test/test_hand_eye.py`. The full workflow is in
-[hand-eye calibration](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/main/docs/hand-eye-calibration.md).
+[hand-eye calibration](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/arise-v2/docs/hand-eye-calibration.md).
 
 | Tool | Does | Main options |
 |---|---|---|
@@ -351,7 +351,7 @@ ros2 run arise_arm_controller validate_pipeline                      # UR10e def
 ros2 run arise_arm_controller validate_pipeline --base-frame fr3_link0 --pose1 0.3,0.0,0.5 --pose2 0.3,0.0,0.3
 ```
 
-Step-by-step manual version: [validation tutorial](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/main/docs/validation-tutorial.md).
+Step-by-step manual version: [validation tutorial](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/arise-v2/docs/validation-tutorial.md).
 
 ## Package structure and tests
 
@@ -413,7 +413,7 @@ python3 -m pytest test/test_ik_safety.py test/test_hand_eye.py test/test_teach_m
 | Marker-relative save/replay fails | marker in view, > 0.20 m from the camera, right `marker_id`/`marker_size`; `ros2 topic echo /aruco_single/pose` |
 | Gripper fails | profile's `default_gripper_type`; real FR3: homing; SoftHand: `enable_qb:=true` and `activate_motors` |
 
-More: [workspace troubleshooting](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/main/docs/troubleshooting.md).
+More: [workspace troubleshooting](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/arise-v2/docs/troubleshooting.md).
 
 ## License
 

@@ -8,6 +8,8 @@
   message type changes** (`arise_arm_interfaces/srv/GripperCommand`, `.../SavePose`, `.../PickObject`,
   `arise_arm_interfaces/msg/SequenceState`, ...): clients must be rebuilt with them. Node, topic and service names,
   the robot profiles and the pose file format are unchanged.
+- `pinocchio` is now an `exec_depend`: `rosdep install` brings it in. README links point to the v2 workspace docs
+  (branch `arise-v2`).
 
 ## Unreleased (v1)
 
