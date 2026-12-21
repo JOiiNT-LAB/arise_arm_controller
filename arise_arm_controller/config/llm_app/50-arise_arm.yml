@@ -1,0 +1,6 @@
+# What this arm adds to arise_llm_app's "is everything connected?" (merged by launch_pal through
+# the resource pal_configuration.arise_llm_app, whoever launches llm_app).
+/llm_app:
+  ros__parameters:
+    joint_states_topic: "/joint_states"
+    camera_image_topic: "/camera/camera/color/image_raw"

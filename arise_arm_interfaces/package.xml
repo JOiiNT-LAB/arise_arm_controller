@@ -46,7 +46,7 @@
             range: [0.0, 1.0]
             required_if: {command: move}
             description: Only with "move". 0.0 is closed, 1.0 is open.
-      confirm: true
+      confirm: false  # the gripper only, at once, like the gestures
       timeout_s: 10.0
       examples:
         - '"open the hand" -> {"intent": "gripper", "command": "open"}'

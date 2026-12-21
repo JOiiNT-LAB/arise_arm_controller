@@ -26,6 +26,10 @@ setup(
          glob(os.path.join('config/robots', '*.yaml'))),
         (os.path.join('share', package_name, 'calibration_results'),
          glob(os.path.join('calibration_results', '*'))),
+        # llm_app's status lines for this arm (joint states, camera), read by launch_pal
+        ('share/ament_index/resource_index/pal_configuration.arise_llm_app',
+         ['resource/pal_configuration/' + package_name]),
+        (os.path.join('share', package_name, 'config/llm_app'), ['config/llm_app/50-arise_arm.yml']),
     ],
 
 

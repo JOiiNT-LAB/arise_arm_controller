@@ -10,6 +10,10 @@
   the robot profiles and the pose file format are unchanged.
 - `pinocchio` is now an `exec_depend`: `rosdep install` brings it in. README links point to the v2 workspace docs
   (branch `arise-v2`).
+- `gripper` skill: `confirm: false`, the gripper moves at once from the chat as before (`arise_llm_app` no longer
+  resolves it by keyword rules).
+- `config/llm_app/50-arise_arm.yml`: the joint states and camera lines of `arise_llm_app`'s status, installed as
+  launch_pal resource `pal_configuration.arise_llm_app`.
 
 ## Unreleased (v1)
 
