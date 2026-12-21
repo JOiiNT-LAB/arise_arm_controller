@@ -153,6 +153,7 @@ the parameters it declares.
 | `trajectory_duration` | IK | minimum duration of a move, seconds |
 | `max_joint_speed` | IK | rad/s; the trajectory is stretched so no joint goes faster. `0` disables |
 | `max_joint_step_rad` | IK | a move where any joint travels more than this is refused. `0` disables |
+| `speed_scale` | IK | (0, 1], default `1`; every move lasts `duration / speed_scale`. Changeable at run time (`ros2 param set /ik_trajectory_node speed_scale 0.5`), applies from the next move; ARISE Ergo's `ergo_robot_reaction` sets it on an ergonomic WARNING |
 | `default_gripper_type` | gripper | `robotiq`, `franka_hand`, `rg2`, `softhand` or `auto` |
 | `franka_hand_gripper_action` | gripper | `control_msgs/GripperCommand` action of the Franka Hand |
 | `franka_hand_native_actions`, `franka_hand_namespace` | gripper | use the native `franka_msgs` Move action under that namespace (real FR3) |
@@ -197,7 +198,7 @@ two-point trajectory. It **refuses** the target, sends no goal and publishes `fa
 - the IK solution contains NaN, or a joint would move more than `max_joint_step_rad`.
 
 Otherwise the duration is `trajectory_duration`, stretched if needed so no joint exceeds
-`max_joint_speed`. The checks are pure functions in `ik_safety.py` (`check_target_pose`,
+`max_joint_speed`, then divided by `speed_scale`. The checks are pure functions in `ik_safety.py` (`check_target_pose`,
 `plan_trajectory_duration`), tested in `test/test_ik_safety.py`.
 
 ## Task system

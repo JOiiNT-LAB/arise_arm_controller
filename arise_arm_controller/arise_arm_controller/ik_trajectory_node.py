@@ -4,6 +4,7 @@ import numpy as np
 import rclpy
 from control_msgs.action import FollowJointTrajectory
 from geometry_msgs.msg import PoseStamped
+from rcl_interfaces.msg import SetParametersResult
 from rclpy.action import ActionClient
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
@@ -46,6 +47,9 @@ class IKTrajectoryNode(Node):
                                   (default: 0.0 = disabled)
     max_joint_step_rad  : float — rad; a trajectory where any joint moves more than this is
                                   refused (default: 0.0 = disabled)
+    speed_scale         : float — (0, 1]; every trajectory lasts duration / speed_scale. Read at
+                                  each trajectory, so it can be changed at run time, e.g. by
+                                  ergo_robot_reaction on an ergonomic WARNING (default: 1.0)
     """
 
     def __init__(self):
@@ -87,6 +91,8 @@ class IKTrajectoryNode(Node):
         self.declare_parameter('base_frame',          '')
         self.declare_parameter('max_joint_speed',     0.0)
         self.declare_parameter('max_joint_step_rad',  0.0)
+        self.declare_parameter('speed_scale',         1.0)
+        self.add_on_set_parameters_callback(self._check_speed_scale)
 
         # ------------------------------------------------------------------ #
         # Read parameters
@@ -334,6 +340,16 @@ class IKTrajectoryNode(Node):
     # Trajectory
     # ---------------------------------------------------------------------- #
 
+    @staticmethod
+    def _check_speed_scale(params):
+        # Above 1 the arm would move faster than its profile allows: refused.
+        for p in params:
+            if p.name == 'speed_scale' and not (
+                    isinstance(p.value, (int, float)) and 0.0 < p.value <= 1.0):
+                return SetParametersResult(
+                    successful=False, reason='speed_scale must be in (0, 1]')
+        return SetParametersResult(successful=True)
+
     def _send_trajectory(self, q_solution: np.ndarray):
         current_pos = self._get_joint_positions(self.current_q)
         solution_pos = self._get_joint_positions(q_solution)
@@ -341,9 +357,10 @@ class IKTrajectoryNode(Node):
             self._publish_failure('Could not resolve joint positions — trajectory not sent.')
             return
 
+        speed_scale = self.get_parameter('speed_scale').value
         duration, error = plan_trajectory_duration(
             current_pos, solution_pos, self.trajectory_duration,
-            self.max_joint_speed, self.max_joint_step,
+            self.max_joint_speed, self.max_joint_step, speed_scale,
         )
         if error:
             self._publish_failure(error)
@@ -351,7 +368,7 @@ class IKTrajectoryNode(Node):
         if duration > self.trajectory_duration:
             self.get_logger().info(
                 f'Trajectory slowed from {self.trajectory_duration:.1f}s to {duration:.1f}s '
-                f'(max_joint_speed={self.max_joint_speed} rad/s).'
+                f'(max_joint_speed={self.max_joint_speed} rad/s, speed_scale={speed_scale}).'
             )
 
         goal = FollowJointTrajectory.Goal()

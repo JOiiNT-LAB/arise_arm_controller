@@ -52,6 +52,13 @@ def test_fast_move_is_stretched_to_the_speed_limit():
     assert duration == pytest.approx(5.0)  # 2.5 rad at 0.5 rad/s
 
 
+def test_speed_scale_stretches_every_move():
+    duration, error = plan_trajectory_duration(
+        [0.0] * 6, [0.0, 2.5, 0.0, 0.0, 0.0, 0.0], 3.0, max_joint_speed=0.5, speed_scale=0.5)
+    assert error is None
+    assert duration == pytest.approx(10.0)  # 5 s at the speed limit, twice as long
+
+
 def test_move_above_the_step_limit_is_refused():
     duration, error = plan_trajectory_duration(
         [0.0] * 6, [0.0, 0.0, 3.5, 0.0, 0.0, 0.0], 3.0, max_joint_step=3.14)

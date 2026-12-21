@@ -25,13 +25,14 @@ def check_target_pose(position, quaternion, frame_id, base_frame):
 
 
 def plan_trajectory_duration(current, solution, base_duration,
-                             max_joint_speed=0.0, max_joint_step=0.0):
+                             max_joint_speed=0.0, max_joint_step=0.0, speed_scale=1.0):
     """
     Return (duration_s, error) for a joint-space move from current to solution.
 
     The duration is stretched so that no joint exceeds max_joint_speed (rad/s).
     If a joint has to move more than max_joint_step (rad) the move is refused
     and the error message is returned instead. A limit <= 0 disables that check.
+    The result is divided by speed_scale (0, 1]: 0.5 makes every move twice as long.
     """
     deltas = [abs(s - c) for c, s in zip(current, solution)]
     if not all(math.isfinite(d) for d in deltas):
@@ -45,4 +46,4 @@ def plan_trajectory_duration(current, solution, base_duration,
     duration = base_duration
     if max_joint_speed > 0.0:
         duration = max(duration, max_delta / max_joint_speed)
-    return duration, None
+    return duration / speed_scale, None
