@@ -67,6 +67,9 @@
     # Served in Gazebo by the franka_gripper GripperActionController that
     # arm_gz_bringup/launch/fr3.launch.py spawns (the standard action name is gripper_cmd).
     franka_hand_gripper_action: "/franka_gripper/gripper_cmd"
+    # Open to 7.8 cm, not 8: in Gazebo Harmonic a finger driven to its 0.04 m limit stays
+    # stuck there and never closes again (opening to 0.039 per finger and closing: 4/4).
+    franka_hand_open_width_m: 0.078
 
     # ----- Pick (/pick_object) -----
     # From end_effector_frame to the point between the fingertips (fr3_hand_tcp). 0 or absent:

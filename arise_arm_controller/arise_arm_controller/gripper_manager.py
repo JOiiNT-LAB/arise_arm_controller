@@ -82,6 +82,10 @@ class GripperManager(Node):
         # Vedi commento sopra FRANKA_MSGS_AVAILABLE: solo il bring-up reale lo attiva
         # (fr3_real.yaml), il profilo Gazebo (fr3.yaml) resta sul wrapper GripperCommand.
         self.declare_parameter('franka_hand_native_actions', False)
+        # Opening for "open" on the GripperCommand path. fr3.yaml lowers it for Gazebo Harmonic.
+        self.declare_parameter('franka_hand_open_width_m', FRANKA_HAND_MAX_WIDTH)
+        self.franka_hand_open_width = float(
+            self.get_parameter('franka_hand_open_width_m').value)
         self.declare_parameter('franka_hand_namespace', '/panda_gripper')
         self.franka_hand_native = bool(self.get_parameter('franka_hand_native_actions').value)
         self.franka_hand_namespace = self.get_parameter('franka_hand_namespace').value
@@ -389,7 +393,7 @@ class GripperManager(Node):
             return response
 
         franka_width = FRANKA_HAND_MIN_WIDTH + position * (
-            FRANKA_HAND_MAX_WIDTH - FRANKA_HAND_MIN_WIDTH
+            self.franka_hand_open_width - FRANKA_HAND_MIN_WIDTH
         )
 
         goal_msg = GripperAction.Goal()
